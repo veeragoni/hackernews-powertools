@@ -53,6 +53,8 @@ Press **N / P** to focus the next or previous visible comment. Use **. / ,** to 
 
 Select **Shortcuts** in the discussion header or press **?** for the key list. The **H to go home** link also works with a click or tap.
 
+Enable **Start with the panel expanded** to open Discussion tools and Shared links together. The comment timeline has its own expansion setting and starts collapsed by default.
+
 In **Hacker News tools → Shared links**, selecting a URL or **View a mention** opens it in a new tab so you can keep reading. Change this under **HN settings → Hacker News tools → Open shared links and mentions in a new tab**.
 
 ## Save, switch, and share profiles

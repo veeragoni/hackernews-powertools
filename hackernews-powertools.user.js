@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.14.1
+// @version      1.14.2
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -1291,6 +1291,7 @@
     status.hidden = true;
     tools.append(status);
     const links = element("details");
+    links.open = settings.discussionOpen;
     const heading = element("summary");
     const list = element("ul");
     list.className = "hnt-shared-links";

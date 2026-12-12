@@ -117,6 +117,7 @@ function addThreadOverview(tools: HTMLElement) {
   tools.append(status);
 
   const links = element('details');
+  links.open = settings.discussionOpen;
   const heading = element('summary');
   const list = element('ul');
   list.className = 'hnt-shared-links';
