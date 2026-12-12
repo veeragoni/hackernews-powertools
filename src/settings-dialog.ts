@@ -57,6 +57,7 @@ export function setupSettings(refreshPage: () => void) {
   addField(layout, 'layout', 'Story list view', choices.layout);
   addField(layout, 'inboxWidth', 'Inbox list width', choices.inboxWidth);
   addField(layout, 'inboxDensity', 'Inbox row spacing', choices.inboxDensity);
+  addField(layout, 'inboxKeys', 'Enable inbox keyboard shortcuts');
   const css = element('textarea');
   css.rows = 4;
   css.spellcheck = false;
@@ -72,6 +73,7 @@ export function setupSettings(refreshPage: () => void) {
   addField(stories, 'faviconSource', 'Load favicons from', choices.faviconSource);
   addField(stories, 'commentPeek', 'Preview comments on front-page links');
   addField(stories, 'peekDelay', 'Hover delay', choices.peekDelay);
+  addField(stories, 'peekOrder', 'Preview thread order', choices.peekOrder);
   addField(stories, 'peekCount', 'Threads shown initially', choices.peekCount);
   addField(stories, 'peekLength', 'Comment length', choices.peekLength);
   addField(stories, 'readerWidth', 'Maximum reader width', choices.readerWidth);
@@ -123,11 +125,11 @@ export function setupSettings(refreshPage: () => void) {
   document.body.append(dialog);
 
   function updateDisabledFields() {
-    for (const key of ['inboxWidth', 'inboxDensity', 'inboxCSS'] as const) {
+    for (const key of ['inboxWidth', 'inboxDensity', 'inboxKeys', 'inboxCSS'] as const) {
       fields.get(key)!.disabled = fields.get('layout')!.value !== 'inbox';
     }
     for (const key of ['faviconSize', 'faviconSource'] as const) fields.get(key)!.disabled = !(fields.get('favicons') as HTMLInputElement).checked;
-    for (const key of ['peekDelay', 'peekCount', 'peekLength', 'readerWidth', 'readerSize', 'peekAutoClose'] as const) fields.get(key)!.disabled = !(fields.get('commentPeek') as HTMLInputElement).checked;
+    for (const key of ['peekDelay', 'peekOrder', 'peekCount', 'peekLength', 'readerWidth', 'readerSize', 'peekAutoClose'] as const) fields.get(key)!.disabled = !(fields.get('commentPeek') as HTMLInputElement).checked;
     toolOptions.disabled = !(fields.get('discussion') as HTMLInputElement).checked;
     userOptions.disabled = !(fields.get('users') as HTMLInputElement).checked;
     threadOptions.disabled = !(fields.get('threads') as HTMLInputElement).checked;

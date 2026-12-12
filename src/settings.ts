@@ -5,6 +5,7 @@ export const storageKey = 'hn-tools-settings';
 export const defaults = {
   layout: 'classic',
   inboxWidth: '34',
+  inboxKeys: true,
   inboxDensity: 'comfortable',
   inboxCSS: '',
   theme: 'dark',
@@ -17,6 +18,7 @@ export const defaults = {
   commentPeek: true,
   peekDelay: '100',
   peekCount: '4',
+  peekOrder: 'replies',
   peekLength: 'full',
   readerWidth: '1040',
   readerSize: '16',
@@ -54,6 +56,7 @@ export const choices: Record<string, [string, string][]> = {
   faviconSize: [['12', '12 px'], ['16', '16 px'], ['20', '20 px']],
   faviconSource: [['duckduckgo', 'DuckDuckGo (domain lookup)'], ['google', 'Google (domain lookup)']],
   peekDelay: [['0', 'Immediate'], ['100', '100 ms'], ['250', '250 ms'], ['500', '500 ms']],
+  peekOrder: [['replies', 'Most replies first'], ['native', 'Hacker News order']],
   peekCount: [['2', '2'], ['4', '4'], ['8', '8']],
   readerWidth: [['800', '800 px'], ['1040', '1040 px'], ['1360', '1360 px']],
   readerSize: [['14', '14 px'], ['16', '16 px'], ['18', '18 px'], ['20', '20 px']],

@@ -1,6 +1,8 @@
 import { element, link } from './hn.js';
 import { updateFavicon } from './favicons.js';
 import { settings } from './settings.js';
+import { inboxPager } from './inbox-pager.js';
+import { setupInboxShortcuts } from './inbox-shortcuts.js';
 import inboxCSS from './inbox.css';
 
 const listings = new Set(['/', '/news', '/newest', '/best', '/ask', '/show', '/front', '/jobs', '/shownew']);
@@ -62,19 +64,40 @@ export function setupInbox() {
   });
   if (!stories.length) return;
   heading.append(element('h2', 'Story inbox'), element('span', stories.length + ' stories'));
-  const more = table.querySelector<HTMLAnchorElement>('a.morelink[href]');
-  if (more) {
-    const next = link('More stories →', more.href);
-    next.className = 'more-stories';
-    storyRows.append(next);
-  }
+  const paging = inboxPager(table);
+  list.append(paging.pager);
 
   const narrow = matchMedia('(max-width: 700px)');
   let active: HTMLAnchorElement | undefined;
   let frame: HTMLIFrameElement | undefined;
-  function select(story: typeof stories[number]) {
+  function returnToList() {
+    inbox.classList.remove('reading');
+    (active || stories[0].anchor).focus();
+  }
+
+  const shortcuts = setupInboxShortcuts(host, shadow, {
+    move(step, keepReading) {
+      const focused = stories.findIndex(story => story.anchor === shadow.activeElement);
+      const current = focused >= 0 ? focused : stories.findIndex(story => story.anchor === active);
+      const story = stories[Math.max(0, Math.min(stories.length - 1, current + step))];
+      select(story, keepReading || narrow.matches);
+      if (!keepReading && !narrow.matches) story.anchor.focus({ preventScroll: true });
+      story.anchor.scrollIntoView({ block: 'nearest' });
+    },
+    read(row) {
+      select(stories.find(story => story.anchor === (row || active)) || stories[0], true);
+    },
+    returnToList,
+    page: paging.go,
+  });
+  heading.insertBefore(shortcuts.trigger, heading.lastChild);
+
+  function select(story: typeof stories[number], focusReader = false) {
     inbox.classList.add('reading');
-    if (active === story.anchor && frame) return;
+    if (active === story.anchor && frame) {
+      if (focusReader) frame.focus();
+      return;
+    }
     active?.removeAttribute('aria-current');
     active = story.anchor;
     active.setAttribute('aria-current', 'true');
@@ -96,6 +119,7 @@ export function setupInbox() {
       }
       status.hidden = true;
       standalone.href = doc.URL;
+      shortcuts.listenIn(doc);
       // Keep article links usable when their publishers disallow embedding.
       for (const a of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
         if (a.origin !== location.origin && ['http:', 'https:'].includes(a.protocol)) {
@@ -106,6 +130,7 @@ export function setupInbox() {
     });
     frame = next;
     pane.append(next);
+    if (focusReader) next.focus();
   }
 
   for (const story of stories) {
@@ -116,16 +141,14 @@ export function setupInbox() {
       if (narrow.matches) back.focus();
     });
   }
-  back.addEventListener('click', () => {
-    inbox.classList.remove('reading');
-    active?.focus();
-  });
+  back.addEventListener('click', returnToList);
   narrow.addEventListener('change', () => {
     if (host.isConnected && !narrow.matches && !frame) select(stories[0]);
   });
 
   return () => {
     const enabled = settings.layout === 'inbox';
+    shortcuts.refresh();
     document.documentElement.classList.toggle('hnt-inbox-page', enabled);
     table.classList.toggle('hnt-original-list', enabled);
     if (!enabled) {

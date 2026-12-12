@@ -68,7 +68,7 @@ export function setupCommentPeek() {
   const layout = element('div');
   layout.className = 'hnt-reader-layout';
   const nav = element('nav');
-  nav.setAttribute('aria-label', 'Top threads');
+  nav.setAttribute('aria-label', 'Discussion threads');
   const content = element('div');
   content.className = 'hnt-reader-body';
   content.tabIndex = 0;
@@ -138,7 +138,7 @@ export function setupCommentPeek() {
     const seen = new Set();
     const pages = new Set();
     let next: string | undefined = anchor.href;
-    let selected = 0;
+    let selected = -1;
     let shown = Number(settings.peekCount);
     let busy = false;
     const current = () => active === anchor && generation === view && !panel.hidden;
@@ -163,6 +163,9 @@ export function setupCommentPeek() {
         (stack.at(-1)?.node || fragment).append(node);
         stack.push({ depth: comment.depth, node });
       }
+      if (threads[index].length === 1) {
+        fragment.append(element('small', next ? 'No replies on the pages loaded so far.' : 'No replies to this comment.'));
+      }
       content.replaceChildren(fragment);
       content.scrollTop = 0;
       for (const button of nav.querySelectorAll<HTMLButtonElement>('.hnt-thread-choice')) {
@@ -171,13 +174,22 @@ export function setupCommentPeek() {
     }
 
     function renderNav() {
-      nav.replaceChildren(element('strong', 'Top threads'));
-      threads.slice(0, shown).forEach(([root], index) => {
+      const byReplies = settings.peekOrder === 'replies';
+      nav.replaceChildren(element('strong', byReplies ? 'Most replies' : 'HN order'));
+      // Keep the source array in HN order so replies on the next page join the correct thread.
+      const ordered = threads.map((comments, index) => ({ root: comments[0], replies: comments.length - 1, index }));
+      if (byReplies) ordered.sort((a, b) => b.replies - a.replies || a.index - b.index);
+      if (selected < 0 && ordered.length) selected = ordered[0].index;
+      shown = Math.max(shown, ordered.findIndex(thread => thread.index === selected) + 1);
+      ordered.slice(0, shown).forEach(({ root, replies, index }) => {
         const button = element('button');
         button.className = 'hnt-thread-choice';
         button.dataset.index = String(index);
         button.setAttribute('aria-current', String(index === selected));
-        button.append(element('span', root.author), element('small', root.body?.textContent.slice(0, 140) || root.age));
+        const count = element('small', replies === 1 ? '1 reply' : replies + ' replies');
+        count.className = 'hnt-reply-count';
+        count.title = 'All nested replies on the discussion pages loaded so far';
+        button.append(element('span', root.author), count, element('small', root.body?.textContent.slice(0, 140) || root.age));
         button.addEventListener('click', () => selectThread(index));
         nav.append(button);
       });

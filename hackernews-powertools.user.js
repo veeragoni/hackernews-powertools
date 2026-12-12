@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.11.0
+// @version      1.11.1
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @run-at       document-start
@@ -138,6 +138,7 @@
   var defaults = {
     layout: "classic",
     inboxWidth: "34",
+    inboxKeys: true,
     inboxDensity: "comfortable",
     inboxCSS: "",
     theme: "dark",
@@ -150,6 +151,7 @@
     commentPeek: true,
     peekDelay: "100",
     peekCount: "4",
+    peekOrder: "replies",
     peekLength: "full",
     readerWidth: "1040",
     readerSize: "16",
@@ -179,6 +181,7 @@
     faviconSize: [["12", "12 px"], ["16", "16 px"], ["20", "20 px"]],
     faviconSource: [["duckduckgo", "DuckDuckGo (domain lookup)"], ["google", "Google (domain lookup)"]],
     peekDelay: [["0", "Immediate"], ["100", "100 ms"], ["250", "250 ms"], ["500", "500 ms"]],
+    peekOrder: [["replies", "Most replies first"], ["native", "Hacker News order"]],
     peekCount: [["2", "2"], ["4", "4"], ["8", "8"]],
     readerWidth: [["800", "800 px"], ["1040", "1040 px"], ["1360", "1360 px"]],
     readerSize: [["14", "14 px"], ["16", "16 px"], ["18", "18 px"], ["20", "20 px"]],
@@ -473,6 +476,7 @@
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden; color: var(--hnt-muted); line-height: 1.45;
 }
+#hnt-comment-peek .hnt-thread-choice .hnt-reply-count { color: var(--hnt-op); font-size: 11px; margin-block: 1px 4px; }
 #hnt-comment-peek .hnt-reader-body {
   padding: 3px clamp(12px, 2vw, 26px) 22px;
   font-size: var(--hnt-reader-size); line-height: 1.58;
@@ -1023,6 +1027,7 @@
     addField(layout, "layout", "Story list view", choices.layout);
     addField(layout, "inboxWidth", "Inbox list width", choices.inboxWidth);
     addField(layout, "inboxDensity", "Inbox row spacing", choices.inboxDensity);
+    addField(layout, "inboxKeys", "Enable inbox keyboard shortcuts");
     const css = element("textarea");
     css.rows = 4;
     css.spellcheck = false;
@@ -1037,6 +1042,7 @@
     addField(stories, "faviconSource", "Load favicons from", choices.faviconSource);
     addField(stories, "commentPeek", "Preview comments on front-page links");
     addField(stories, "peekDelay", "Hover delay", choices.peekDelay);
+    addField(stories, "peekOrder", "Preview thread order", choices.peekOrder);
     addField(stories, "peekCount", "Threads shown initially", choices.peekCount);
     addField(stories, "peekLength", "Comment length", choices.peekLength);
     addField(stories, "readerWidth", "Maximum reader width", choices.readerWidth);
@@ -1078,11 +1084,11 @@
     dialog.append(form);
     document.body.append(dialog);
     function updateDisabledFields() {
-      for (const key of ["inboxWidth", "inboxDensity", "inboxCSS"]) {
+      for (const key of ["inboxWidth", "inboxDensity", "inboxKeys", "inboxCSS"]) {
         fields.get(key).disabled = fields.get("layout").value !== "inbox";
       }
       for (const key of ["faviconSize", "faviconSource"]) fields.get(key).disabled = !fields.get("favicons").checked;
-      for (const key of ["peekDelay", "peekCount", "peekLength", "readerWidth", "readerSize", "peekAutoClose"]) fields.get(key).disabled = !fields.get("commentPeek").checked;
+      for (const key of ["peekDelay", "peekOrder", "peekCount", "peekLength", "readerWidth", "readerSize", "peekAutoClose"]) fields.get(key).disabled = !fields.get("commentPeek").checked;
       toolOptions.disabled = !fields.get("discussion").checked;
       userOptions.disabled = !fields.get("users").checked;
       threadOptions.disabled = !fields.get("threads").checked;
@@ -1509,8 +1515,123 @@
     icon.style.width = icon.style.height = settings.faviconSize + "px";
   }
 
+  // src/inbox-pager.ts
+  function inboxPager(table) {
+    const current = new URL(location.href);
+    current.hash = "";
+    const number = Number(current.searchParams.get("p") || 1);
+    const next = table.querySelector("a.morelink[href]");
+    const pager = element("footer");
+    pager.className = "inbox-pager";
+    const home = link("Home", "/");
+    home.title = "Return to the Hacker News front page";
+    const destinations = { home };
+    pager.append(home);
+    const trailKey = (href) => "hn-tools-inbox-previous:" + href;
+    let previous = null;
+    try {
+      const saved = sessionStorage.getItem(trailKey(current.href));
+      if (saved) {
+        const url = new URL(saved);
+        if (url.origin === current.origin && url.pathname === current.pathname) previous = url;
+      }
+    } catch {
+    }
+    if (!previous && Number.isSafeInteger(number) && number > 1 && !current.searchParams.has("next")) {
+      previous = new URL(current);
+      if (number === 2) previous.searchParams.delete("p");
+      else previous.searchParams.set("p", String(number - 1));
+    }
+    if (previous) {
+      destinations.previous = link("← Previous", previous.href);
+      pager.append(destinations.previous);
+    }
+    if (current.searchParams.has("p") && Number.isSafeInteger(number) && number > 0) {
+      pager.append(element("span", "Page " + number));
+    }
+    if (next && next.origin === location.origin) {
+      const forward = link("Next →", next.href);
+      forward.addEventListener("click", () => {
+        try {
+          sessionStorage.setItem(trailKey(forward.href), current.href);
+        } catch {
+        }
+      });
+      pager.append(forward);
+      destinations.next = forward;
+    }
+    return { pager, go(direction) {
+      destinations[direction]?.click();
+    } };
+  }
+
+  // src/inbox-shortcuts.ts
+  function setupInboxShortcuts(host, root, actions) {
+    const trigger = element("button", "Shortcuts");
+    trigger.className = "shortcut-trigger";
+    trigger.setAttribute("aria-haspopup", "dialog");
+    const help = element("dialog");
+    help.className = "shortcut-help";
+    help.setAttribute("aria-label", "Inbox keyboard shortcuts");
+    const title = element("h2", "Inbox shortcuts");
+    const keys = element("dl");
+    for (const [key, label] of [
+      ["J / K", "Next / previous story"],
+      ["↓ / ↑", "Next / previous story in the list"],
+      ["Enter", "Focus the selected discussion"],
+      ["Esc", "Return to the story list"],
+      ["[ / ]", "Previous / next story page"],
+      ["H", "Return to the front page"],
+      ["?", "Show keyboard shortcuts"]
+    ]) {
+      const term = element("dt");
+      term.append(element("kbd", key));
+      keys.append(term, element("dd", label));
+    }
+    const close = element("button", "Close");
+    close.addEventListener("click", () => help.close());
+    help.append(title, keys, close);
+    root.append(help);
+    trigger.addEventListener("click", () => help.showModal());
+    function handle(event) {
+      if (!host.isConnected || !settings.inboxKeys || help.open || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey && event.key !== "?") return;
+      const target = event.composedPath()[0];
+      const doc = target.ownerDocument;
+      if (!doc || doc.querySelector("dialog[open]") || target.isContentEditable || target.closest?.('input, textarea, select, [role="textbox"]')) return;
+      const inFrame = doc !== document;
+      const row = target.closest?.(".story-row") ?? null;
+      const onList = !!target.closest?.(".story-list");
+      const key = event.key.toLowerCase();
+      if (key === "?") {
+        help.showModal();
+      } else if (key === "j" || key === "k" || onList && (key === "arrowdown" || key === "arrowup")) {
+        if (!event.repeat) actions.move(key === "j" || key === "arrowdown" ? 1 : -1, inFrame);
+      } else if (key === "h" || key === "[" || key === "]") {
+        if (!event.repeat) actions.page(key === "h" ? "home" : key === "[" ? "previous" : "next");
+      } else if (key === "enter" && !inFrame && (row || target === doc.body)) {
+        actions.read(row);
+      } else if (key === "escape" && (inFrame || root.contains(target))) {
+        actions.returnToList();
+      } else {
+        return;
+      }
+      event.preventDefault();
+    }
+    document.addEventListener("keydown", handle);
+    return {
+      trigger,
+      listenIn(doc) {
+        doc.addEventListener("keydown", handle);
+      },
+      refresh() {
+        trigger.hidden = !settings.inboxKeys;
+        if (help.open && (!settings.inboxKeys || settings.layout !== "inbox")) help.close();
+      }
+    };
+  }
+
   // src/inbox.css
-  var inbox_default = ':host {\n  display: block;\n  text-align: left;\n  color: var(--hnt-text);\n  font: 14px/1.45 system-ui, sans-serif;\n}\n*, *::before, *::after { box-sizing: border-box; }\n[hidden] { display: none !important; }\n.inbox {\n  display: grid;\n  grid-template-columns: minmax(230px, var(--list-width, 34%)) minmax(0, 1fr);\n  height: max(360px, calc(100dvh - 72px));\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  overflow: hidden;\n  --line: color-mix(in srgb, var(--hnt-text) 19%, transparent);\n  --accent: var(--hnt-palette-header, #ff6600);\n  --selected: color-mix(in srgb, var(--accent) 11%, var(--hnt-panel));\n}\n.story-list, .discussion { display: flex; flex-direction: column; min-width: 0; min-height: 0; }\n.story-list { background: var(--hnt-panel); border-inline-end: 1px solid var(--line); }\n.discussion { background: var(--hnt-control); }\n.list-header, .discussion-header {\n  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;\n  min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--line);\n}\n.list-header h2 { margin: 0; font: 650 19px/1.2 system-ui, sans-serif; letter-spacing: -.025em; }\n.list-header span, .story-source, .story-meta, .discussion-header {\n  color: var(--hnt-muted); font-size: 12px;\n}\n.story-rows { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }\n.story-row {\n  display: block; padding: var(--row-padding, 13px) 16px; color: inherit; text-decoration: none;\n  border-bottom: 1px solid var(--line); border-inline-start: 3px solid transparent;\n}\n.story-row:hover { background: color-mix(in srgb, var(--hnt-text) 6%, var(--hnt-panel)); }\n.story-row[aria-current="true"] { background: var(--selected); border-inline-start-color: var(--accent); }\n.story-title { display: block; font-size: 15px; line-height: 1.32; font-weight: 600; overflow-wrap: anywhere; }\n.story-source { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }\n.story-meta { display: block; margin-top: 5px; font-variant-numeric: tabular-nums; }\n.discussion-header { font-weight: 600; }\n.discussion-header a, .more-stories { color: var(--hnt-focus); }\n.more-stories { display: block; padding: 12px 16px; }\n.discussion iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--hnt-control); }\n.status { margin: 12px 16px; }\n.back { display: none; cursor: pointer; color: var(--hnt-focus); font: inherit; background: none; border: 0; padding: 6px 0; }\na:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: -2px; }\n@media (max-width: 700px) {\n  .inbox { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 76px); }\n  .inbox:not(.reading) .discussion, .inbox.reading .story-list { display: none; }\n  .story-list { border: 0; }\n  .back { display: inline; }\n  .discussion-label { display: none; }\n}\n';
+  var inbox_default = ':host {\n  display: block;\n  text-align: left;\n  color: var(--hnt-text);\n  font: 14px/1.45 system-ui, sans-serif;\n}\n*, *::before, *::after { box-sizing: border-box; }\n[hidden] { display: none !important; }\n.inbox {\n  display: grid;\n  grid-template-columns: minmax(230px, var(--list-width, 34%)) minmax(0, 1fr);\n  height: max(360px, calc(100dvh - 72px));\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  overflow: hidden;\n  --line: color-mix(in srgb, var(--hnt-text) 19%, transparent);\n  --accent: var(--hnt-palette-header, #ff6600);\n  --selected: color-mix(in srgb, var(--accent) 11%, var(--hnt-panel));\n}\n.story-list, .discussion { display: flex; flex-direction: column; min-width: 0; min-height: 0; }\n.story-list { background: var(--hnt-panel); border-inline-end: 1px solid var(--line); }\n.discussion { background: var(--hnt-control); }\n.list-header, .discussion-header {\n  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;\n  min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--line);\n}\n.list-header h2 { margin: 0; font: 650 19px/1.2 system-ui, sans-serif; letter-spacing: -.025em; }\n.list-header span, .story-source, .story-meta, .discussion-header {\n  color: var(--hnt-muted); font-size: 12px;\n}\n.story-rows { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }\n.story-row {\n  display: block; padding: var(--row-padding, 13px) 16px; color: inherit; text-decoration: none;\n  border-bottom: 1px solid var(--line); border-inline-start: 3px solid transparent;\n}\n.story-row:hover { background: color-mix(in srgb, var(--hnt-text) 6%, var(--hnt-panel)); }\n.story-row[aria-current="true"] { background: var(--selected); border-inline-start-color: var(--accent); }\n.story-title { display: block; font-size: 15px; line-height: 1.32; font-weight: 600; overflow-wrap: anywhere; }\n.story-source { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }\n.story-meta { display: block; margin-top: 5px; font-variant-numeric: tabular-nums; }\n.discussion-header { font-weight: 600; }\n.discussion-header a, .inbox-pager a { color: var(--hnt-focus); }\n.inbox-pager { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 12px; }\n.inbox-pager a:first-child { margin-inline-end: auto; }\n.inbox-pager span { color: var(--hnt-muted); }\n.discussion iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--hnt-control); }\n.status { margin: 12px 16px; }\n.back { display: none; cursor: pointer; color: var(--hnt-focus); font: inherit; background: none; border: 0; padding: 6px 0; }\na:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: -2px; }\n@media (max-width: 700px) {\n  .inbox { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 76px); }\n  .inbox:not(.reading) .discussion, .inbox.reading .story-list { display: none; }\n  .story-list { border: 0; }\n  .back { display: inline; }\n  .discussion-label { display: none; }\n}\n.shortcut-trigger, .shortcut-help button {\n  border: 1px solid var(--hnt-border); border-radius: 5px; padding: 4px 8px;\n  background: var(--hnt-control); color: var(--hnt-text); font: inherit; cursor: pointer;\n}\n.shortcut-trigger { margin-inline-start: auto; font-size: 12px; }\n.shortcut-help {\n  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;\n  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;\n}\n.shortcut-help::backdrop { background: #0008; }\n.shortcut-help h2 { margin: 0; font-size: 18px; }\n.shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }\n.shortcut-help dd { margin: 0; }\n.shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }\n';
 
   // src/inbox.ts
   var listings = /* @__PURE__ */ new Set(["/", "/news", "/newest", "/best", "/ask", "/show", "/front", "/jobs", "/shownew"]);
@@ -1565,18 +1686,37 @@
     });
     if (!stories.length) return;
     heading.append(element("h2", "Story inbox"), element("span", stories.length + " stories"));
-    const more = table.querySelector("a.morelink[href]");
-    if (more) {
-      const next = link("More stories →", more.href);
-      next.className = "more-stories";
-      storyRows.append(next);
-    }
+    const paging = inboxPager(table);
+    list.append(paging.pager);
     const narrow = matchMedia("(max-width: 700px)");
     let active;
     let frame;
-    function select(story) {
+    function returnToList() {
+      inbox.classList.remove("reading");
+      (active || stories[0].anchor).focus();
+    }
+    const shortcuts = setupInboxShortcuts(host, shadow, {
+      move(step, keepReading) {
+        const focused = stories.findIndex((story2) => story2.anchor === shadow.activeElement);
+        const current = focused >= 0 ? focused : stories.findIndex((story2) => story2.anchor === active);
+        const story = stories[Math.max(0, Math.min(stories.length - 1, current + step))];
+        select(story, keepReading || narrow.matches);
+        if (!keepReading && !narrow.matches) story.anchor.focus({ preventScroll: true });
+        story.anchor.scrollIntoView({ block: "nearest" });
+      },
+      read(row) {
+        select(stories.find((story) => story.anchor === (row || active)) || stories[0], true);
+      },
+      returnToList,
+      page: paging.go
+    });
+    heading.insertBefore(shortcuts.trigger, heading.lastChild);
+    function select(story, focusReader = false) {
       inbox.classList.add("reading");
-      if (active === story.anchor && frame) return;
+      if (active === story.anchor && frame) {
+        if (focusReader) frame.focus();
+        return;
+      }
       active?.removeAttribute("aria-current");
       active = story.anchor;
       active.setAttribute("aria-current", "true");
@@ -1598,6 +1738,7 @@
         }
         status.hidden = true;
         standalone.href = doc.URL;
+        shortcuts.listenIn(doc);
         for (const a of doc.querySelectorAll("a[href]")) {
           if (a.origin !== location.origin && ["http:", "https:"].includes(a.protocol)) {
             a.target = "_blank";
@@ -1607,6 +1748,7 @@
       });
       frame = next;
       pane.append(next);
+      if (focusReader) next.focus();
     }
     for (const story of stories) {
       story.anchor.addEventListener("click", (event) => {
@@ -1616,15 +1758,13 @@
         if (narrow.matches) back.focus();
       });
     }
-    back.addEventListener("click", () => {
-      inbox.classList.remove("reading");
-      active?.focus();
-    });
+    back.addEventListener("click", returnToList);
     narrow.addEventListener("change", () => {
       if (host.isConnected && !narrow.matches && !frame) select(stories[0]);
     });
     return () => {
       const enabled = settings.layout === "inbox";
+      shortcuts.refresh();
       document.documentElement.classList.toggle("hnt-inbox-page", enabled);
       table.classList.toggle("hnt-original-list", enabled);
       if (!enabled) {
@@ -1702,7 +1842,7 @@
     const layout = element("div");
     layout.className = "hnt-reader-layout";
     const nav = element("nav");
-    nav.setAttribute("aria-label", "Top threads");
+    nav.setAttribute("aria-label", "Discussion threads");
     const content = element("div");
     content.className = "hnt-reader-body";
     content.tabIndex = 0;
@@ -1765,7 +1905,7 @@
       const seen = /* @__PURE__ */ new Set();
       const pages = /* @__PURE__ */ new Set();
       let next = anchor.href;
-      let selected = 0;
+      let selected = -1;
       let shown = Number(settings.peekCount);
       let busy = false;
       const current = () => active === anchor && generation === view && !panel.hidden;
@@ -1789,6 +1929,9 @@
           (stack.at(-1)?.node || fragment).append(node);
           stack.push({ depth: comment.depth, node });
         }
+        if (threads[index].length === 1) {
+          fragment.append(element("small", next ? "No replies on the pages loaded so far." : "No replies to this comment."));
+        }
         content.replaceChildren(fragment);
         content.scrollTop = 0;
         for (const button of nav.querySelectorAll(".hnt-thread-choice")) {
@@ -1796,13 +1939,21 @@
         }
       }
       function renderNav() {
-        nav.replaceChildren(element("strong", "Top threads"));
-        threads.slice(0, shown).forEach(([root], index) => {
+        const byReplies = settings.peekOrder === "replies";
+        nav.replaceChildren(element("strong", byReplies ? "Most replies" : "HN order"));
+        const ordered = threads.map((comments, index) => ({ root: comments[0], replies: comments.length - 1, index }));
+        if (byReplies) ordered.sort((a, b) => b.replies - a.replies || a.index - b.index);
+        if (selected < 0 && ordered.length) selected = ordered[0].index;
+        shown = Math.max(shown, ordered.findIndex((thread) => thread.index === selected) + 1);
+        ordered.slice(0, shown).forEach(({ root, replies, index }) => {
           const button = element("button");
           button.className = "hnt-thread-choice";
           button.dataset.index = String(index);
           button.setAttribute("aria-current", String(index === selected));
-          button.append(element("span", root.author), element("small", root.body?.textContent.slice(0, 140) || root.age));
+          const count = element("small", replies === 1 ? "1 reply" : replies + " replies");
+          count.className = "hnt-reply-count";
+          count.title = "All nested replies on the discussion pages loaded so far";
+          button.append(element("span", root.author), count, element("small", root.body?.textContent.slice(0, 140) || root.age));
           button.addEventListener("click", () => selectThread(index));
           nav.append(button);
         });

@@ -20,6 +20,8 @@ For a local checkout, run `python3 -m http.server 8000 --bind 127.0.0.1` in the 
 
 Open **HN settings → Story layout**, select **Story inbox**, and save. Click a story to load its native HN discussion alongside the list. HN’s comment navigation, collapse links, reply controls, and Power Tools discussion panel work in the reading pane. **Open in new tab** opens the current discussion separately. On a narrow screen, select a story to read it and use **← Stories** to return.
 
+Press **J** or **K** to select the next or previous story. With a story focused, **↓ / ↑** also move through the list. Press **Enter** to focus the discussion and scroll it with your usual reading keys. **Esc** returns focus to the selected story. Use **[** and **]** for previous and next story pages. Press **H** from either pane to return directly to the front page. The list footer also keeps **Home** and the available page links in reach. Press **?** or click **Shortcuts** for the key list. Shortcuts pause while you type a comment. You can turn them off under **HN settings → Story layout** and save that preference in a profile.
+
 Choose a list width and row spacing in **Story layout**. Theme Studio palettes apply to both panes. **Custom inbox CSS** styles the inbox shell, including `.story-list`, `.story-row`, `.story-source`, `.story-title`, `.story-meta`, and `.discussion-header`. For example:
 
 ```css
@@ -31,7 +33,7 @@ Profiles include the layout, CSS, and palette. Select **Classic with hover reade
 
 ## Peek into a discussion
 
-Hover over a comment count or **discuss**, or tab to that link. After 100 ms the reader opens the first thread in HN order. The **Top threads** list initially shows four choices. Select a thread to see its full text, links, and nested replies. Click a commenter’s name to collapse or expand that branch.
+Hover over a comment count or **discuss**, or tab to that link. After 100 ms the reader opens the thread with the most replies on the loaded discussion pages. **Most replies** initially shows four threads. Counts include nested replies, with ties in HN order. A comment with zero replies appears after any thread with replies. Choose **HN settings → Story links → Preview thread order** to switch to HN order. Select a thread to see its full text, links, and nested replies. Click a commenter’s name to collapse or expand that branch.
 
 Use **More threads** to reveal additional threads. If HN paginates a long discussion, **Load next page** brings the next comments into the same reader. Reopening a discussion within one minute reuses the loaded page.
 

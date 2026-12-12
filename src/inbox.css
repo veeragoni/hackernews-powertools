@@ -28,7 +28,7 @@
 .list-header span, .story-source, .story-meta, .discussion-header {
   color: var(--hnt-muted); font-size: 12px;
 }
-.story-rows { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.story-rows { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .story-row {
   display: block; padding: var(--row-padding, 13px) 16px; color: inherit; text-decoration: none;
   border-bottom: 1px solid var(--line); border-inline-start: 3px solid transparent;
@@ -39,8 +39,10 @@
 .story-source { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .story-meta { display: block; margin-top: 5px; font-variant-numeric: tabular-nums; }
 .discussion-header { font-weight: 600; }
-.discussion-header a, .more-stories { color: var(--hnt-focus); }
-.more-stories { display: block; padding: 12px 16px; }
+.discussion-header a, .inbox-pager a { color: var(--hnt-focus); }
+.inbox-pager { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.inbox-pager a:first-child { margin-inline-end: auto; }
+.inbox-pager span { color: var(--hnt-muted); }
 .discussion iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--hnt-control); }
 .status { margin: 12px 16px; }
 .back { display: none; cursor: pointer; color: var(--hnt-focus); font: inherit; background: none; border: 0; padding: 6px 0; }
@@ -52,3 +54,17 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
   .back { display: inline; }
   .discussion-label { display: none; }
 }
+.shortcut-trigger, .shortcut-help button {
+  border: 1px solid var(--hnt-border); border-radius: 5px; padding: 4px 8px;
+  background: var(--hnt-control); color: var(--hnt-text); font: inherit; cursor: pointer;
+}
+.shortcut-trigger { margin-inline-start: auto; font-size: 12px; }
+.shortcut-help {
+  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;
+  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;
+}
+.shortcut-help::backdrop { background: #0008; }
+.shortcut-help h2 { margin: 0; font-size: 18px; }
+.shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }
+.shortcut-help dd { margin: 0; }
+.shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }
