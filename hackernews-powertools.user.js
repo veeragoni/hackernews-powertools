@@ -1,0 +1,1878 @@
+// ==UserScript==
+// @name         Hacker News Power Tools
+// @namespace    https://news.ycombinator.com/
+// @version      1.10.0
+// @description  Customize HN appearance, preview comments, and explore discussions.
+// @match        https://news.ycombinator.com/*
+// @run-at       document-start
+// @grant        GM.xmlHttpRequest
+// @connect      icons.duckduckgo.com
+// @connect      t3.gstatic.com
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const storageKey = 'hn-tools-settings';
+  const profileLink = 'a[href^="user?id="], a[href^="/user?id="]';
+  const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+  const colorRoles = {
+    page: 'Page background', surface: 'Content background', header: 'Header accent',
+    text: 'Text', muted: 'Muted text', link: 'Links', visited: 'Visited links',
+    op: 'OP accent', reply: 'OP reply background', border: 'Borders',
+  };
+  const presets = {
+    'Classic HN': ['#ffffff', '#f6f6ef', '#ff6600', '#24211e', '#595959', '#205b97', '#714b84', '#9b4108', '#fff0dd', '#b3a79a'],
+    'Warm Dark': ['#141414', '#1c1c1c', '#ff6600', '#e0e0e0', '#ababab', '#9acaff', '#c6b5e3', '#ffb96b', '#342719', '#747474'],
+    'Midnight Blue': ['#0d1420', '#152134', '#79b8f6', '#e1ebfa', '#acbdd5', '#91ccff', '#d0b8fa', '#ffc078', '#332a24', '#667991'],
+    'High Contrast': ['#000000', '#101010', '#ffb55d', '#ffffff', '#d7d7d7', '#a8dcff', '#e4c6ff', '#ffcc8f', '#362719', '#9c9c9c'],
+  };
+  const defaults = {
+    theme: 'dark',
+    accent: 'orange',
+    focus: false,
+    touch: true,
+    favicons: true,
+    faviconSize: '16',
+    faviconSource: 'duckduckgo',
+    commentPeek: true,
+    peekDelay: '100',
+    peekCount: '4',
+    peekLength: 'full',
+    readerWidth: '1040',
+    readerSize: '16',
+    peekAutoClose: false,
+    highlightOP: true,
+    muteGreenNames: true,
+    discussion: true,
+    sharedLinks: true,
+    participantCount: true,
+    discussionOpen: false,
+    users: true,
+    userSort: 'most',
+    userLimit: '5',
+    threads: true,
+    threadSort: 'most',
+    threadLimit: '5',
+    timeline: true,
+    timelineSort: 'oldest',
+    timelineOpen: false,
+  };
+
+  const choices = {
+    theme: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']],
+    accent: [['orange', 'Orange'], ['blue', 'Blue']],
+    faviconSize: [['12', '12 px'], ['16', '16 px'], ['20', '20 px']],
+    faviconSource: [['duckduckgo', 'DuckDuckGo (domain lookup)'], ['google', 'Google (domain lookup)']],
+    peekDelay: [['0', 'Immediate'], ['100', '100 ms'], ['250', '250 ms'], ['500', '500 ms']],
+    peekCount: [['2', '2'], ['4', '4'], ['8', '8']],
+    readerWidth: [['800', '800 px'], ['1040', '1040 px'], ['1360', '1360 px']],
+    readerSize: [['14', '14 px'], ['16', '16 px'], ['18', '18 px'], ['20', '20 px']],
+    peekLength: [['full', 'Full text'], ['180', '180 characters'], ['420', '420 characters'], ['800', '800 characters']],
+    userSort: [
+      ['most', 'Most comments first'],
+      ['least', 'Fewest comments first'],
+      ['name', 'Username A–Z'],
+      ['nameDesc', 'Username Z–A'],
+    ],
+    threadSort: [
+      ['most', 'Most replies first'],
+      ['least', 'Fewest replies first'],
+      ['oldest', 'Oldest first'],
+      ['newest', 'Newest first'],
+      ['native', 'Hacker News order'],
+    ],
+    timelineSort: [['oldest', 'Oldest first'], ['newest', 'Newest first']],
+    limit: [['5', '5'], ['10', '10'], ['20', '20'], ['all', 'All']],
+  };
+
+  function readSettings() {
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem(storageKey));
+    } catch {
+      // Use defaults when storage is unavailable or contains invalid JSON.
+    }
+
+    const values = normalizeSettings(saved);
+    if (typeof saved?.profileName === 'string') values.profileName = saved.profileName;
+    return values;
+  }
+
+  function normalizeSettings(saved) {
+    const result = { ...defaults };
+    for (const [key, fallback] of Object.entries(defaults)) {
+      const value = saved?.[key];
+      if (typeof fallback === 'boolean') {
+        if (typeof value === 'boolean') result[key] = value;
+      } else {
+        const options = key.endsWith('Limit') ? choices.limit : choices[key];
+        if (options.some(([option]) => option === value)) result[key] = value;
+      }
+    }
+    result.themePalettes = readPalettes(saved?.themePalettes);
+    result.savedThemes = Object.fromEntries(
+      Object.entries(saved?.savedThemes || {}).filter(([name, palette]) =>
+        name.trim() && name.length <= 40 && validPalette(palette)),
+    );
+    return result;
+  }
+
+  function validPalette(palette) {
+    return Object.keys(colorRoles).every(key =>
+      typeof palette?.[key] === 'string' && /^#[\da-f]{6}$/i.test(palette[key]),
+    );
+  }
+
+  function readPalettes(palettes) {
+    return {
+      light: validPalette(palettes?.light) ? palettes.light : null,
+      dark: validPalette(palettes?.dark) ? palettes.dark : null,
+    };
+  }
+
+  function presetPalette(name) {
+    return Object.fromEntries(Object.keys(colorRoles).map((key, i) => [key, presets[name][i]]));
+  }
+
+  function luminance(hex) {
+    const channels = hex.slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255);
+    const [red, green, blue] = channels.map(value =>
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+    );
+    return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+  }
+
+  function contrast(a, b) {
+    const levels = [luminance(a), luminance(b)];
+    return (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05);
+  }
+
+  function readableText(background) {
+    return contrast('#000000', background) >= contrast('#ffffff', background) ? '#000000' : '#ffffff';
+  }
+
+  function mixColor(a, b, amount) {
+    const first = a.slice(1).match(/../g);
+    const second = b.slice(1).match(/../g);
+    return '#' + first.map((pair, i) =>
+      Math.round(parseInt(pair, 16) * (1 - amount) + parseInt(second[i], 16) * amount)
+        .toString(16).padStart(2, '0'),
+    ).join('');
+  }
+
+  function autoMatch(palette) {
+    const { surface, header } = palette;
+    const text = readableText(surface);
+    const match = (candidate, minimum = 4.5) => {
+      for (let step = 0; step <= 20; step++) {
+        const color = mixColor(candidate, text, step / 20);
+        if (contrast(color, surface) >= minimum) return color;
+      }
+      return text;
+    };
+    const op = match('#ff9a48');
+    const tint = mixColor(surface, op, 0.1);
+    return {
+      ...palette, text,
+      muted: match(mixColor(surface, text, 0.45)),
+      link: match(header),
+      visited: match(mixColor(header, '#a786de', 0.65)),
+      op,
+      reply: contrast(text, tint) >= 4.5 && contrast(op, tint) >= 4.5 ? tint : surface,
+      border: match(mixColor(surface, text, 0.3), 3),
+    };
+  }
+
+  function setPalette(node, palette) {
+    for (const key of Object.keys(colorRoles)) {
+      if (palette) node.style.setProperty(`--hnt-palette-${key}`, palette[key]);
+      else node.style.removeProperty(`--hnt-palette-${key}`);
+    }
+    for (const key of ['header', 'op']) {
+      const property = `--hnt-palette-${key}-text`;
+      if (palette) node.style.setProperty(property, readableText(palette[key]));
+      else node.style.removeProperty(property);
+    }
+  }
+
+  let settings = readSettings();
+
+  function element(tag, text) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function link(text, href) {
+    const anchor = element('a', text);
+    anchor.href = href;
+    return anchor;
+  }
+
+  const style = element('style');
+  style.id = 'hn-tools-v17-style';
+  style.textContent = `
+    :root {
+      --hnt-panel: #fffaf4;
+      --hnt-text: #24211e;
+      --hnt-border: #b3a79a;
+      --hnt-muted: #595959;
+      --hnt-op: #9b4108;
+      --hnt-op-bg: #fff0dd;
+      --hnt-focus: #205b97;
+      --hnt-control: #fff;
+    }
+
+    :root.hnt-dark {
+      color-scheme: dark;
+      background: #141414 !important;
+      --hnt-panel: #242424;
+      --hnt-text: #e0e0e0;
+      --hnt-border: #747474;
+      --hnt-muted: #ababab;
+      --hnt-op: #ffb96b;
+      --hnt-op-bg: #342719;
+      --hnt-focus: #9acaff;
+      --hnt-control: #1c1c1c;
+    }
+
+    .hnt-dark body { background: #141414 !important; color: var(--hnt-text); }
+    .hnt-dark #hnmain { background: #1c1c1c !important; }
+    .hnt-dark #hnmain :is(td, .title, .default, .commtext, .toptext) {
+      color: var(--hnt-text);
+    }
+    .hnt-dark #hnmain :is(.subtext, .subline, .comhead, .sitebit) {
+      color: var(--hnt-muted);
+    }
+    .hnt-dark #hnmain a:link { color: #9acaff; }
+    .hnt-dark #hnmain a:visited { color: #c6b5e3; }
+    .hnt-dark #hnmain .titleline > a:link { color: #f3f4f6; }
+    .hnt-dark #hnmain :is(.subtext, .subline, .comhead, .sitebit, .reply) a {
+      color: #b5c9e0;
+    }
+    .hnt-dark #hnmain .commtext:is(.c73, .c82) { color: #bdbdbd; }
+    .hnt-dark #hnmain .commtext:is(.c88, .c9c, .cae, .cbe, .cce, .cdd) {
+      color: var(--hnt-muted);
+    }
+    .hnt-dark #hnmain .votearrow { filter: brightness(1.5); }
+    .hnt-dark #hnmain :is(input, textarea, select, button) {
+      background: var(--hnt-control);
+      color: var(--hnt-text);
+      border: 1px solid var(--hnt-border);
+    }
+
+    .hnt-blue #hnmain td[bgcolor="#ff6600" i] { background: #79b8f6 !important; }
+    :is(.hnt-dark, .hnt-blue) #hnmain .pagetop,
+    :is(.hnt-dark, .hnt-blue) #hnmain .pagetop a { color: #181818 !important; }
+
+    :is(#hnmain, #hnt-settings) :is(a, button, input, textarea, select, summary):focus-visible {
+      outline: 2px solid var(--hnt-focus);
+      outline-offset: 2px;
+    }
+    #hnmain .pagetop :is(a, button):focus-visible { outline-color: #181818; }
+    #hnmain :is(.commtext, .toptext) a,
+    #hnmain a:is(:hover, :focus-visible) { text-decoration: underline; }
+
+    .hnt-mute-green #hnmain :is(.comhead, .subtext, .subline) :is(${profileLink}) font,
+    #hnmain a.hn-original-poster font { color: inherit; }
+    #hnmain a.hn-original-poster { color: var(--hnt-op) !important; font-weight: bold; }
+
+    #hnmain .hn-op-badge {
+      display: inline-block;
+      margin-inline-start: .45em;
+      padding: .15em .55em;
+      border-radius: .3em;
+      background: #ffc078;
+      color: #261308;
+      font-size: 11px;
+      font-weight: bold;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+
+    #hnmain .hn-op-reply {
+      background: var(--hnt-op-bg);
+      border-inline-start: 4px solid var(--hnt-op);
+      padding: 5px 8px;
+    }
+
+    .hnt-focus #hnmain :is(.commtext, .toptext) {
+      max-inline-size: 72ch;
+      font-size: 15px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+    .hnt-focus #hnmain .commtext p { margin-block: .65em; }
+    .hnt-focus #hnmain :is(.age, .navs) a { color: var(--hnt-muted); }
+
+    @media (pointer: coarse) {
+      .hnt-touch #hnmain :is(a:has(> .votearrow), a.togg) {
+        display: inline-grid;
+        min-inline-size: 32px;
+        min-block-size: 32px;
+        place-items: center;
+      }
+    }
+
+    #hnmain #hnt-settings-button {
+      margin-inline-start: .55em;
+      padding: .15em .45em;
+      border: 1px solid #482c1d;
+      border-radius: 4px;
+      background: #fff5e4;
+      color: #181818;
+      font: bold 11px Verdana, sans-serif;
+      cursor: pointer;
+    }
+
+    #hnt-settings {
+      box-sizing: border-box;
+      width: min(610px, calc(100vw - 24px));
+      max-height: calc(100dvh - 28px);
+      padding: 0;
+      border: 1px solid var(--hnt-border);
+      border-radius: 12px;
+      background: var(--hnt-panel);
+      color: var(--hnt-text);
+      box-shadow: 0 16px 48px #0005;
+      font: 14px/1.5 Verdana, sans-serif;
+    }
+
+    #hnt-settings::backdrop { background: #0009; }
+    #hnt-settings form { margin: 0; }
+    #hnt-settings header { padding: 16px 18px 4px; }
+    #hnt-settings h2 { margin: 0; font-size: 20px; color: inherit; }
+    #hnt-settings fieldset {
+      min-width: 0;
+      margin: 12px 18px;
+      padding: 6px 12px 10px;
+      border: 1px solid var(--hnt-border);
+      border-radius: 6px;
+    }
+    #hnt-settings fieldset fieldset { margin: 8px 0; }
+    #hnt-settings legend { padding: 0 5px; font-weight: bold; }
+    #hnt-settings label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 0;
+    }
+    #hnt-settings select { max-width: 60%; }
+    #hnt-settings :is(button, select) {
+      padding: 5px 8px;
+      border: 1px solid var(--hnt-border);
+      border-radius: 5px;
+      background: var(--hnt-control);
+      color: var(--hnt-text);
+      font: inherit;
+    }
+    #hnt-settings button { cursor: pointer; }
+    #hnt-settings button[type="submit"] {
+      background: #ffb96b;
+      color: #261308;
+      border-color: #9b4108;
+      font-weight: bold;
+    }
+    #hnt-settings footer {
+      position: sticky;
+      bottom: 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 10px 18px;
+      border-top: 1px solid var(--hnt-border);
+      background: var(--hnt-panel);
+    }
+    #hnt-settings [role="status"] { margin: 0 18px 8px; }
+    .hnt-story-icon { margin-inline-end: 5px; vertical-align: -0.15em; object-fit: contain; }
+
+    #hnt-comment-peek {
+      position: fixed;
+      z-index: 1000;
+      top: 50%;
+      transform: translateY(-50%);
+      max-width: calc(100vw - 24px);
+      height: min(88dvh, 920px);
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      overflow: hidden;
+      border: 1px solid var(--hnt-border);
+      border-top: 3px solid var(--hnt-palette-header, #ff6600);
+      border-radius: 12px;
+      background: var(--hnt-panel);
+      color: var(--hnt-text);
+      box-shadow: 0 16px 64px #0006;
+      text-align: left;
+      font: 14px/1.5 Verdana, sans-serif;
+      overflow-wrap: anywhere;
+    }
+    #hnt-comment-peek[hidden], #hnt-comment-peek [hidden] { display: none; }
+    #hnt-comment-peek header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--hnt-border);
+    }
+    #hnt-comment-peek h2 { margin: 0; flex: 1; color: inherit; font: bold 20px/1.25 Verdana, sans-serif; }
+    #hnt-comment-peek a { color: var(--hnt-focus); text-decoration: underline; }
+    #hnt-comment-peek header a { white-space: nowrap; font-size: 12px; }
+    #hnt-comment-peek button {
+      cursor: pointer;
+      font: inherit;
+      color: inherit;
+      background: var(--hnt-control);
+      border: 1px solid var(--hnt-border);
+      border-radius: 5px;
+      padding: 5px 9px;
+    }
+    #hnt-comment-peek header button { font-size: 20px; line-height: 1; }
+    #hnt-comment-peek .hnt-reader-layout {
+      display: grid; flex: 1; min-height: 0;
+      grid-template-columns: minmax(160px, 27%) minmax(0, 1fr);
+    }
+    #hnt-comment-peek nav, #hnt-comment-peek .hnt-reader-body {
+      overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    }
+    #hnt-comment-peek nav { background: var(--hnt-control); padding: 14px 10px; border-right: 1px solid var(--hnt-border); }
+    #hnt-comment-peek nav strong { display: block; margin: 0 6px 10px; }
+    #hnt-comment-peek nav button { display: block; width: 100%; text-align: left; margin-bottom: 5px; }
+    #hnt-comment-peek .hnt-thread-choice { border: 1px solid transparent; background: transparent; }
+    #hnt-comment-peek .hnt-thread-choice:is(:hover, [aria-current="true"]) {
+      background: var(--hnt-op-bg); border-inline-start: 3px solid var(--hnt-op);
+    }
+    #hnt-comment-peek .hnt-thread-choice span { display: block; font-weight: bold; }
+    #hnt-comment-peek .hnt-thread-choice small {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; color: var(--hnt-muted); line-height: 1.45;
+    }
+    #hnt-comment-peek .hnt-reader-body {
+      padding: 3px clamp(12px, 2vw, 26px) 22px;
+      font-size: var(--hnt-reader-size); line-height: 1.58;
+    }
+    #hnt-comment-peek .hnt-reader-body details {
+      padding: 12px 0 0;
+    }
+    #hnt-comment-peek .hnt-reader-body details > details { border-inline-start: 2px solid var(--hnt-border); padding-inline-start: 12px; }
+    #hnt-comment-peek .hnt-reader-body details.hnt-deep > details { padding-inline-start: 0; border: 0; }
+    #hnt-comment-peek summary { cursor: pointer; font-size: .86em; color: var(--hnt-muted); }
+    #hnt-comment-peek summary b { color: var(--hnt-op); }
+    #hnt-comment-peek .hnt-comment-body { margin-block: 5px 4px; }
+    #hnt-comment-peek .hnt-comment-body .commtext { color: var(--hnt-text); font: inherit; }
+    #hnt-comment-peek .hnt-comment-body .commtext a { color: var(--hnt-focus); }
+    #hnt-comment-peek .hnt-comment-body p { margin: .6em 0 0; }
+    #hnt-comment-peek pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; }
+    #hnt-comment-peek .hnt-reader-status { margin: 12px 20px; color: var(--hnt-muted); }
+    @media (max-width: 700px) {
+      #hnt-comment-peek { height: 94dvh; }
+      #hnt-comment-peek header { padding: 10px; gap: 8px; }
+      #hnt-comment-peek h2 { font-size: 16px; }
+      #hnt-comment-peek .hnt-reader-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+      #hnt-comment-peek nav { display: flex; gap: 4px; align-items: center; padding: 6px; border-right: 0; border-bottom: 1px solid var(--hnt-border); }
+      #hnt-comment-peek nav strong { white-space: nowrap; margin: 0 6px; }
+      #hnt-comment-peek nav button { flex: 0 0 110px; margin: 0; }
+      #hnt-comment-peek .hnt-thread-choice small { -webkit-line-clamp: 1; }
+    }
+
+    #hn-tools-panel {
+      margin: 12px 0;
+      padding: 10px 12px;
+      border: 1px solid var(--hnt-border);
+      border-radius: 6px;
+      background: var(--hnt-panel);
+      color: var(--hnt-text);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    #hn-tools-panel summary { cursor: pointer; font-weight: bold; }
+    #hn-tools-panel a { text-decoration: underline; }
+    #hn-tools-panel > details { margin: 8px 0 0; }
+    #hn-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
+    #hn-tools-panel .hnt-shared-links li { margin-block: 5px; }
+    #hn-discussion-tools ol { margin-top: 4px; }
+    #hn-discussion-tools .hnt-timeline-controls { margin: 6px 0; }
+    #hn-discussion-tools .hnt-timeline-controls select { margin-inline-start: .5em; }
+    #hn-discussion-tools .hnt-timeline-controls [role="status"] { margin-inline-start: .5em; }
+    #hn-discussion-tools .hnt-timeline {
+      max-height: 65vh;
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    #hn-discussion-tools article {
+      padding: 8px 0;
+      border-top: 1px solid var(--hnt-border);
+    }
+    #hn-discussion-tools .hnt-user-posts { display: inline; }
+    #hn-discussion-tools .hnt-user-posts > summary {
+      display: inline-block;
+      color: var(--hnt-focus);
+      font-weight: normal;
+      text-decoration: underline;
+    }
+    #hn-discussion-tools .hnt-user-posts > summary::after { content: ' ▸'; }
+    #hn-discussion-tools .hnt-user-posts[open] > summary::after { content: ' ▾'; }
+    #hn-discussion-tools .hnt-user-post-list {
+      margin: 5px 0 8px;
+      padding-inline-start: 10px;
+      border-inline-start: 2px solid var(--hnt-border);
+      overflow-wrap: anywhere;
+    }
+
+    :root.hnt-custom {
+      background: var(--hnt-palette-page) !important;
+      --hnt-panel: color-mix(in srgb, var(--hnt-palette-surface), var(--hnt-palette-text) 4%);
+      --hnt-text: var(--hnt-palette-text);
+      --hnt-border: var(--hnt-palette-border);
+      --hnt-muted: var(--hnt-palette-muted);
+      --hnt-op: var(--hnt-palette-op);
+      --hnt-op-bg: var(--hnt-palette-reply);
+      --hnt-focus: var(--hnt-palette-link);
+      --hnt-control: var(--hnt-palette-surface);
+    }
+    .hnt-custom body { background: var(--hnt-palette-page) !important; color: var(--hnt-text); }
+    .hnt-custom #hnmain { background: var(--hnt-palette-surface) !important; }
+    .hnt-custom #hnmain :is(td, .title, .default, .commtext, .toptext, .titleline > a:link) {
+      color: var(--hnt-text);
+    }
+    .hnt-custom #hnmain :is(.subtext, .subline, .comhead, .sitebit, .reply),
+    .hnt-custom #hnmain :is(.subtext, .subline, .comhead, .sitebit, .reply) a,
+    .hnt-custom #hnmain .commtext:is(.c73, .c82, .c88, .c9c, .cae, .cbe, .cce, .cdd) {
+      color: var(--hnt-muted);
+    }
+    .hnt-custom #hnmain a:link { color: var(--hnt-palette-link); }
+    .hnt-custom #hnmain .titleline > a:link { color: var(--hnt-text); }
+    .hnt-custom #hnmain a:visited { color: var(--hnt-palette-visited); }
+    .hnt-custom #hnmain td[bgcolor="#ff6600" i] { background: var(--hnt-palette-header) !important; }
+    .hnt-custom #hnmain .pagetop,
+    .hnt-custom #hnmain .pagetop a { color: var(--hnt-palette-header-text) !important; }
+    .hnt-custom #hnmain .pagetop :is(a, button):focus-visible {
+      outline-color: var(--hnt-palette-header-text);
+    }
+    .hnt-custom #hnmain .hn-op-badge {
+      background: var(--hnt-op);
+      color: var(--hnt-palette-op-text);
+    }
+    .hnt-custom #hnmain :is(input, textarea, select, button) {
+      background: var(--hnt-control);
+      color: var(--hnt-text);
+      border: 1px solid var(--hnt-border);
+    }
+
+    #hnt-settings .hnt-theme-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 6px 0;
+    }
+    #hnt-settings .hnt-theme-actions input {
+      box-sizing: border-box;
+      max-inline-size: 100%;
+      padding: 5px 8px;
+      background: var(--hnt-control);
+      color: var(--hnt-text);
+      border: 1px solid var(--hnt-border);
+      border-radius: 5px;
+      font: inherit;
+    }
+    #hnt-settings .hnt-theme-hex { inline-size: 8ch; }
+    #hnt-settings .hnt-theme-color-row { display: flex; align-items: center; gap: 6px; }
+    #hnt-settings .hnt-theme-color-row label { flex: 1; }
+    #hnt-settings input[type="color"] { inline-size: 32px; padding: 0; cursor: pointer; }
+    #hnt-settings .hnt-theme-preview {
+      margin: 8px 0;
+      padding: 8px;
+      background: var(--hnt-palette-page);
+      color: var(--hnt-palette-text);
+      border: 1px solid var(--hnt-palette-border);
+      border-radius: 6px;
+    }
+    #hnt-settings .hnt-theme-preview strong {
+      display: block;
+      padding: 4px 8px;
+      background: var(--hnt-palette-header);
+      color: var(--hnt-palette-header-text);
+    }
+    #hnt-settings .hnt-theme-preview p { margin: 0; padding: 6px 8px; background: var(--hnt-palette-surface); }
+    #hnt-settings .hnt-theme-preview small { color: var(--hnt-palette-muted); }
+    #hnt-settings .hnt-theme-preview .hnt-preview-link { color: var(--hnt-palette-link); text-decoration: underline; }
+    #hnt-settings .hnt-theme-preview .hnt-preview-visited { color: var(--hnt-palette-visited); text-decoration: underline; }
+    #hnt-settings .hnt-theme-preview .hnt-preview-op {
+      background: var(--hnt-palette-reply);
+      border-inline-start: 3px solid var(--hnt-palette-op);
+    }
+    #hnt-settings .hnt-preview-op span {
+      margin-inline-end: 6px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: var(--hnt-palette-op);
+      color: var(--hnt-palette-op-text);
+    }
+  `;
+
+  function applyAppearance() {
+    const root = document.documentElement;
+    if (!root) return;
+
+    const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemTheme.matches);
+    const palette = settings.themePalettes[dark ? 'dark' : 'light'];
+    root.classList.toggle('hnt-dark', dark);
+    root.classList.toggle('hnt-custom', Boolean(palette));
+    setPalette(root, palette);
+    root.classList.toggle('hnt-blue', settings.accent === 'blue');
+    root.classList.toggle('hnt-focus', settings.focus);
+    root.classList.toggle('hnt-touch', settings.touch);
+    root.classList.toggle('hnt-mute-green', settings.muteGreenNames);
+    if (!style.isConnected) root.append(style);
+  }
+
+  if (document.documentElement) {
+    applyAppearance();
+  } else {
+    const observer = new MutationObserver(() => {
+      if (!document.documentElement) return;
+      observer.disconnect();
+      applyAppearance();
+    });
+    observer.observe(document, { childList: true });
+  }
+
+  systemTheme.addEventListener('change', applyAppearance);
+
+  function themeStudio(container, theme, accent) {
+    const slot = element('select');
+    slot.add(new Option('Light', 'light'));
+    slot.add(new Option('Dark', 'dark'));
+    const selector = element('select');
+
+    function labelControl(text, control) {
+      const label = element('label', text);
+      label.append(control);
+      container.append(label);
+    }
+
+    labelControl('Edit palette for', slot);
+    labelControl('Palette', selector);
+
+    const preview = element('div');
+    preview.className = 'hnt-theme-preview';
+    const story = element('p', 'A sample Hacker News story');
+    story.append(element('br'), element('small', '42 points · 18 comments'));
+    const links = element('p');
+    const unvisited = element('span', 'Comment link');
+    unvisited.className = 'hnt-preview-link';
+    const visited = element('span', 'Visited link');
+    visited.className = 'hnt-preview-visited';
+    links.append(unvisited, ' · ', visited);
+    const reply = element('p');
+    reply.className = 'hnt-preview-op';
+    reply.append(element('span', 'OP'), 'Thanks for reading.');
+    preview.append(element('strong', 'Hacker News'), story, links, reply);
+
+    const contrastStatus = element('p');
+    container.append(preview, contrastStatus);
+    const auto = element('button', 'Auto-match colors');
+    auto.type = 'button';
+    container.append(auto);
+
+    const inputs = new Map();
+    for (const [key, text] of Object.entries(colorRoles)) {
+      const hex = element('input');
+      hex.type = 'text';
+      hex.maxLength = 7;
+      hex.className = 'hnt-theme-hex';
+      hex.setAttribute('aria-label', `${text} hex value`);
+      const swatch = element('input');
+      swatch.type = 'color';
+      swatch.setAttribute('aria-label', `${text} color picker`);
+      const row = element('div');
+      row.className = 'hnt-theme-color-row';
+      const label = element('label', text);
+      label.append(hex);
+      row.append(label, swatch);
+      container.append(row);
+      inputs.set(key, { hex, swatch });
+
+      hex.addEventListener('input', () => {
+        const value = hex.value.trim();
+        const valid = /^#[\da-f]{6}$/i.test(value);
+        hex.setCustomValidity(valid ? '' : 'Enter a color like #ff6600.');
+        if (valid) {
+          swatch.value = value.toLowerCase();
+          saveColor(key, swatch.value);
+        }
+      });
+      swatch.addEventListener('input', () => {
+        hex.value = swatch.value;
+        hex.setCustomValidity('');
+        saveColor(key, swatch.value);
+      });
+    }
+
+    const actions = element('div');
+    actions.className = 'hnt-theme-actions';
+    const name = element('input');
+    name.type = 'text';
+    name.placeholder = 'Theme name';
+    name.maxLength = 40;
+    name.setAttribute('aria-label', 'Theme name');
+    const saveNamed = element('button', 'Add named theme');
+    saveNamed.type = 'button';
+    actions.append(name, saveNamed);
+    const message = element('p');
+    message.setAttribute('role', 'status');
+    container.append(actions, message);
+
+    let palettes;
+    let savedThemes;
+
+    function currentPalette() {
+      const custom = palettes[slot.value];
+      if (custom) return custom;
+      const base = presetPalette(slot.value === 'light' ? 'Classic HN' : 'Warm Dark');
+      if (accent.value === 'blue') base.header = '#79b8f6';
+      return base;
+    }
+
+    function refreshPreview(palette) {
+      setPalette(preview, palette);
+      const checks = ['text', 'muted', 'link', 'visited', 'op'].map(key => contrast(palette[key], palette.surface));
+      checks.push(contrast(palette.text, palette.reply), contrast(palette.op, palette.reply));
+      const minimum = Math.min(...checks);
+      contrastStatus.textContent = minimum >= 4.5
+        ? `Lowest text contrast: ${minimum.toFixed(1)}:1 (meets 4.5:1).`
+        : `Lowest text contrast: ${minimum.toFixed(1)}:1. Aim for at least 4.5:1.`;
+    }
+
+    function showPalette() {
+      const palette = currentPalette();
+      for (const [key, { hex, swatch }] of inputs) {
+        hex.value = palette[key];
+        hex.setCustomValidity('');
+        swatch.value = palette[key].toLowerCase();
+      }
+      refreshPreview(palette);
+    }
+
+    function updateSelector(value) {
+      selector.replaceChildren(new Option('Default appearance', 'default'));
+      if (palettes[slot.value]) selector.add(new Option('Assigned palette', 'assigned'));
+      for (const preset of Object.keys(presets)) selector.add(new Option(preset, `preset:${preset}`));
+      for (const saved of savedThemes.keys()) selector.add(new Option(saved, `saved:${saved}`));
+      selector.value = value;
+    }
+
+    function showSlot() {
+      updateSelector(palettes[slot.value] ? 'assigned' : 'default');
+      showPalette();
+      message.textContent = '';
+    }
+
+    function saveColor(key, color) {
+      const palette = { ...currentPalette(), [key]: color };
+      palettes[slot.value] = palette;
+      updateSelector('assigned');
+      refreshPreview(palette);
+    }
+
+    slot.addEventListener('change', showSlot);
+    accent.addEventListener('change', () => {
+      if (!palettes[slot.value]) showPalette();
+    });
+    selector.addEventListener('change', () => {
+      const value = selector.value;
+      if (value === 'default') {
+        palettes[slot.value] = null;
+        showSlot();
+      } else if (value !== 'assigned') {
+        const [kind, ...parts] = value.split(':');
+        const key = parts.join(':');
+        palettes[slot.value] = kind === 'preset' ? presetPalette(key) : { ...savedThemes.get(key) };
+        showPalette();
+      }
+    });
+    auto.addEventListener('click', () => {
+      palettes[slot.value] = autoMatch(currentPalette());
+      updateSelector('assigned');
+      showPalette();
+    });
+    saveNamed.addEventListener('click', () => {
+      const key = name.value.trim();
+      if (!key || savedThemes.has(key) || Object.hasOwn(presets, key)) {
+        message.textContent = 'Enter a new, unique theme name.';
+        name.focus();
+        return;
+      }
+      if ([...inputs.values()].some(({ hex }) => !hex.reportValidity())) return;
+      const palette = { ...currentPalette() };
+      savedThemes.set(key, palette);
+      palettes[slot.value] = palette;
+      updateSelector(`saved:${key}`);
+      name.value = '';
+      message.textContent = 'Theme added. Select Save changes to keep it.';
+    });
+
+    return {
+      fill(values) {
+        palettes = readPalettes(values.themePalettes);
+        savedThemes = new Map(Object.entries(values.savedThemes || {}));
+        slot.value = theme.value === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme.value;
+        name.value = '';
+        showSlot();
+      },
+      read() {
+        return { themePalettes: palettes, savedThemes: Object.fromEntries(savedThemes) };
+      },
+    };
+  }
+
+  function setupProfiles(container, readDraft, apply) {
+    const prefix = 'hn-tools-profile:';
+    const builtIn = 'Thread reader';
+    const builtinSettings = normalizeSettings(defaults);
+    const picker = element('select');
+    const name = element('input');
+    name.maxLength = 40;
+    const file = element('input');
+    file.type = 'file';
+    file.accept = '.json,application/json';
+    file.hidden = true;
+    const message = element('p');
+    message.setAttribute('role', 'status');
+    const actions = element('div');
+    actions.className = 'hnt-theme-actions';
+    const selectLabel = element('label', 'Saved profile');
+    const nameLabel = element('label', 'Profile name');
+    selectLabel.append(picker);
+    nameLabel.append(name);
+    container.append(selectLabel, nameLabel, actions, file, message);
+
+    function button(label, action) {
+      const control = element('button', label);
+      control.type = 'button';
+      control.addEventListener('click', action);
+      actions.append(control);
+    }
+
+    function getProfile(key) {
+      if (key === builtIn) return builtinSettings;
+      const value = localStorage.getItem(prefix + key);
+      if (!value) throw new Error('Missing profile');
+      return normalizeSettings(JSON.parse(value));
+    }
+
+    function list(selected, values) {
+      picker.replaceChildren(new Option('Choose a profile', ''), new Option(builtIn, builtIn));
+      let matched = '';
+      try {
+        const names = Object.keys(localStorage).filter(key => key.startsWith(prefix))
+          .map(key => key.slice(prefix.length)).sort((a, b) => a.localeCompare(b));
+        for (const key of names) picker.add(new Option(key, key));
+        if (values) {
+          const snapshot = JSON.stringify(normalizeSettings(values));
+          const candidates = [...names, builtIn];
+          if (candidates.includes(values.profileName)) candidates.unshift(values.profileName);
+          matched = candidates.find(key => JSON.stringify(getProfile(key)) === snapshot) || '';
+        }
+      } catch {
+        message.textContent = 'Saved profiles could not be read in this browser.';
+      }
+      picker.value = selected || matched;
+      name.value = picker.value === builtIn ? '' : picker.value;
+    }
+
+    picker.addEventListener('change', () => {
+      name.value = picker.value === builtIn ? '' : picker.value;
+      message.textContent = '';
+    });
+
+    button('Save profile', () => {
+      const key = name.value.trim();
+      if (!key || key === builtIn) {
+        message.textContent = 'Enter a name for your profile. Thread reader is built in.';
+        name.focus();
+        return;
+      }
+      try {
+        if (localStorage.getItem(prefix + key) && picker.value !== key) {
+          message.textContent = 'That name is in use. Select the existing profile to update it, or choose a new name.';
+          return;
+        }
+        localStorage.setItem(prefix + key, JSON.stringify(normalizeSettings(readDraft())));
+        list(key);
+        message.textContent = 'Saved “' + key + '” with the settings shown below.';
+      } catch {
+        message.textContent = 'Browser storage could not save this profile.';
+      }
+    });
+
+    button('Apply profile', () => {
+      if (!picker.value) { message.textContent = 'Choose a saved profile first.'; return; }
+      try {
+        apply(getProfile(picker.value), picker.value);
+      } catch {
+        message.textContent = 'This profile could not be applied.';
+      }
+    });
+
+    button('Export JSON', () => {
+      if (!picker.value) { message.textContent = 'Choose a saved profile to export.'; return; }
+      try {
+        const data = { format: 'hackernews-powertools-profile', version: 1, name: picker.value, settings: getProfile(picker.value) };
+        const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+        const download = link('Download', url);
+        download.download = (data.name.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 40) || 'hn-profile') + '.json';
+        download.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch {
+        message.textContent = 'This profile could not be exported.';
+      }
+    });
+
+    button('Import JSON', () => file.click());
+    file.addEventListener('change', async () => {
+      const upload = file.files[0];
+      if (!upload) return;
+      try {
+        const data = JSON.parse(await upload.text());
+        if (data?.format !== 'hackernews-powertools-profile' || data.version !== 1 ||
+            typeof data.name !== 'string' || !data.name.trim() || data.name.length > 40 ||
+            !data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) throw new Error();
+        const values = normalizeSettings(data.settings);
+        if (!Object.keys(defaults).some(key => Object.hasOwn(data.settings, key)) ||
+            Object.keys(defaults).some(key => Object.hasOwn(data.settings, key) && data.settings[key] !== values[key])) throw new Error();
+        let key = data.name.trim();
+        for (let n = 2; key === builtIn || localStorage.getItem(prefix + key) !== null; n++) {
+          const suffix = ' (' + n + ')';
+          key = data.name.trim().slice(0, 40 - suffix.length) + suffix;
+        }
+        localStorage.setItem(prefix + key, JSON.stringify(values));
+        list(key);
+        message.textContent = 'Imported “' + key + '”. Select Apply profile to use it.';
+      } catch {
+        message.textContent = 'Import failed. Choose a version 1 Power Tools profile and check browser storage.';
+      } finally {
+        file.value = '';
+      }
+    });
+    return values => {
+      message.textContent = '';
+      list('', values);
+    };
+  }
+
+  function setupSettings() {
+    const header = document.querySelector('#hnmain .pagetop');
+    if (!header) return;
+
+    const opener = element('button', 'HN settings');
+    opener.id = 'hnt-settings-button';
+    opener.type = 'button';
+    opener.setAttribute('aria-haspopup', 'dialog');
+    opener.setAttribute('aria-controls', 'hnt-settings');
+    header.append(opener);
+
+    const dialog = element('dialog');
+    dialog.id = 'hnt-settings';
+    dialog.setAttribute('aria-labelledby', 'hnt-settings-title');
+    const form = element('form');
+    const heading = element('h2', 'HN settings');
+    heading.id = 'hnt-settings-title';
+    const intro = element('header');
+    intro.append(heading);
+    form.append(intro);
+
+    const fields = new Map();
+
+    function group(parent, title) {
+      const fieldset = element('fieldset');
+      fieldset.append(element('legend', title));
+      parent.append(fieldset);
+      return fieldset;
+    }
+
+    function addField(parent, key, label, options) {
+      const control = element(options ? 'select' : 'input');
+      if (options) {
+        for (const [value, text] of options) control.add(new Option(text, value));
+      } else {
+        control.type = 'checkbox';
+      }
+      const row = element('label', label);
+      row.append(control);
+      parent.append(row);
+      fields.set(key, control);
+    }
+
+    const profiles = group(form, 'Profiles');
+    const appearance = group(form, 'Appearance and reading');
+    addField(appearance, 'theme', 'Theme', choices.theme);
+    addField(appearance, 'accent', 'Default header accent', choices.accent);
+    addField(appearance, 'focus', 'Focus Reading');
+    addField(appearance, 'touch', 'Larger vote and collapse targets on touch screens');
+
+    const stories = group(form, 'Story links');
+    addField(stories, 'favicons', 'Show website favicons beside story titles');
+    addField(stories, 'faviconSize', 'Favicon size', choices.faviconSize);
+    addField(stories, 'faviconSource', 'Load favicons from', choices.faviconSource);
+    addField(stories, 'commentPeek', 'Preview comments on front-page links');
+    addField(stories, 'peekDelay', 'Hover delay', choices.peekDelay);
+    addField(stories, 'peekCount', 'Threads shown initially', choices.peekCount);
+    addField(stories, 'peekLength', 'Comment length', choices.peekLength);
+    addField(stories, 'readerWidth', 'Maximum reader width', choices.readerWidth);
+    addField(stories, 'readerSize', 'Reader text size', choices.readerSize);
+    addField(stories, 'peekAutoClose', 'Close when the pointer leaves the preview');
+
+    const studio = themeStudio(group(form, 'Theme Studio'), fields.get('theme'), fields.get('accent'));
+
+    const authors = group(form, 'Authors');
+    addField(authors, 'highlightOP', 'Highlight the original poster');
+    addField(authors, 'muteGreenNames', 'Use the normal link color for green usernames');
+
+    const tools = group(form, 'Hacker News tools');
+    addField(tools, 'discussion', 'Show the Discussion Tools panel');
+    addField(tools, 'sharedLinks', 'Show shared links');
+    addField(tools, 'participantCount', 'Show the distinct participant count');
+
+    const toolOptions = group(tools, 'Panel options');
+    addField(toolOptions, 'discussionOpen', 'Start with the panel expanded');
+    addField(toolOptions, 'users', 'Show commenter rankings');
+    addField(toolOptions, 'threads', 'Show thread rankings');
+    addField(toolOptions, 'timeline', 'Show the timeline');
+
+    const userOptions = group(toolOptions, 'Commenter ranking');
+    addField(userOptions, 'userSort', 'Sort by', choices.userSort);
+    addField(userOptions, 'userLimit', 'Show up to', choices.limit);
+
+    const threadOptions = group(toolOptions, 'Thread ranking');
+    addField(threadOptions, 'threadSort', 'Sort by', choices.threadSort);
+    addField(threadOptions, 'threadLimit', 'Show up to', choices.limit);
+
+    const timelineOptions = group(toolOptions, 'Timeline');
+    addField(timelineOptions, 'timelineSort', 'Sort by', choices.timelineSort);
+    addField(timelineOptions, 'timelineOpen', 'Start with the timeline expanded');
+
+    const status = element('p');
+    status.setAttribute('role', 'status');
+    status.hidden = true;
+
+    const footer = element('footer');
+    const reset = element('button', 'Reset to defaults');
+    const cancel = element('button', 'Cancel');
+    const save = element('button', 'Save changes');
+    reset.type = cancel.type = 'button';
+    save.type = 'submit';
+    footer.append(reset, cancel, save);
+    form.append(status, footer);
+    dialog.append(form);
+    document.body.append(dialog);
+
+    function updateDisabledFields() {
+      for (const key of ['faviconSize', 'faviconSource']) fields.get(key).disabled = !fields.get('favicons').checked;
+      for (const key of ['peekDelay', 'peekCount', 'peekLength', 'readerWidth', 'readerSize', 'peekAutoClose']) fields.get(key).disabled = !fields.get('commentPeek').checked;
+      toolOptions.disabled = !fields.get('discussion').checked;
+      userOptions.disabled = !fields.get('users').checked;
+      threadOptions.disabled = !fields.get('threads').checked;
+      timelineOptions.disabled = !fields.get('timeline').checked;
+    }
+
+    function fill(values) {
+      for (const [key, control] of fields) {
+        if (control.type === 'checkbox') control.checked = values[key];
+        else control.value = values[key];
+      }
+      status.hidden = true;
+      updateDisabledFields();
+      studio.fill(values);
+    }
+
+    function readDraft() {
+      const draft = studio.read();
+      for (const [key, control] of fields) {
+        draft[key] = control.type === 'checkbox' ? control.checked : control.value;
+      }
+      return draft;
+    }
+
+    const refreshProfiles = setupProfiles(profiles, readDraft, (values, key) => {
+      fill(values);
+      saveSettings(values, key);
+    });
+
+    opener.addEventListener('click', () => {
+      fill(settings);
+      refreshProfiles(settings);
+      dialog.showModal();
+      profiles.querySelector('select').focus();
+    });
+
+    form.addEventListener('change', updateDisabledFields);
+    cancel.addEventListener('click', () => dialog.close());
+    reset.addEventListener('click', () => fill(defaults));
+    dialog.addEventListener('close', () => opener.focus());
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      saveSettings(readDraft());
+    });
+
+    function saveSettings(draft, profileName = settings.profileName) {
+      settings = { ...draft, profileName };
+      refreshPage();
+
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(settings));
+        dialog.close();
+      } catch {
+        status.textContent = 'Applied to this page. Browser storage was unavailable, so the changes could not be saved.';
+        status.hidden = false;
+      }
+    }
+  }
+
+  function makeBadge(text) {
+    const badge = element('span', text);
+    badge.className = 'hn-op-badge hnt-owned-op';
+    badge.title = 'Original poster';
+    return badge;
+  }
+
+  function updateOP(author, label, reply) {
+    if (!author) return;
+    author.classList.toggle('hn-original-poster', settings.highlightOP);
+    if (reply) author.closest('.default')?.classList.toggle('hn-op-reply', settings.highlightOP);
+    if (settings.highlightOP) author.after(makeBadge(label));
+  }
+
+  function compareDate(a, b, direction) {
+    if (!a.timestamp || !b.timestamp) {
+      if (!a.timestamp && b.timestamp) return 1;
+      if (a.timestamp && !b.timestamp) return -1;
+      return direction * (Number(a.id) - Number(b.id));
+    }
+    return direction * (
+      a.timestamp.localeCompare(b.timestamp) || Number(a.id) - Number(b.id)
+    );
+  }
+
+  function copyCommentBody(body) {
+    const copy = body.cloneNode(true);
+    copy.removeAttribute('id');
+    for (const node of copy.querySelectorAll('[id]')) node.removeAttribute('id');
+    return copy;
+  }
+
+  function commenterPosts(user) {
+    const details = element('details');
+    details.className = 'hnt-user-posts';
+    const total = user.posts.length;
+    const count = `${total} ${total === 1 ? 'comment' : 'comments'}`;
+    const summary = element('summary', count);
+    summary.setAttribute('aria-label', `${count} by ${user.name}`);
+    const list = element('div');
+    list.className = 'hnt-user-post-list';
+    details.append(summary, list);
+
+    details.addEventListener('toggle', () => {
+      if (!details.open || list.hasChildNodes()) return;
+      for (const { id, body, age, permalink } of user.posts) {
+        const entry = element('article');
+        entry.append(
+          link(age ? `Open original · ${age}` : 'Open original', permalink || `#${id}`),
+          copyCommentBody(body),
+        );
+        list.append(entry);
+      }
+    });
+
+    return details;
+  }
+
+  function nextCommentPage(page, currentURL) {
+    for (const anchor of page.querySelectorAll('a.morelink[href]')) {
+      const next = new URL(anchor.getAttribute('href'), currentURL);
+      if (next.origin === currentURL.origin && next.pathname === '/item' &&
+          next.searchParams.get('id') === currentURL.searchParams.get('id') &&
+          /^\d+$/.test(next.searchParams.get('p') || '')) {
+        next.hash = '';
+        return next;
+      }
+    }
+    return null;
+  }
+
+  function collectThreadOverview(page, pageURL, participants, shared, seenComments, includeLinks) {
+    function addAuthor(anchor) {
+      if (!anchor) return;
+      const account = new URL(anchor.getAttribute('href'), pageURL).searchParams.get('id');
+      if (account) participants.add(account);
+    }
+
+    const submission = page.querySelector('#hnmain .fatitem');
+    if (submission?.querySelector('.titleline')) {
+      addAuthor(submission.querySelector(`:is(.subtext, .subline) :is(${profileLink})`));
+    }
+
+    for (const row of page.querySelectorAll('#hnmain .comment-tree tr.comtr[id]')) {
+      const body = row.querySelector('.commtext');
+      if (!body || seenComments.has(row.id)) continue;
+      seenComments.add(row.id);
+      addAuthor(row.querySelector('.comhead')?.querySelector(profileLink));
+      if (!includeLinks) continue;
+
+      for (const anchor of body.querySelectorAll('a[href]')) {
+        const url = URL.parse(anchor.getAttribute('href'), pageURL);
+        if (!url || !['http:', 'https:'].includes(url.protocol)) continue;
+        const entry = shared.get(url.href) || { firstComment: row.id, comments: new Set() };
+        entry.comments.add(row.id);
+        shared.set(url.href, entry);
+      }
+    }
+  }
+
+  function addThreadOverview(tools) {
+    if (!settings.participantCount && !settings.sharedLinks) return;
+
+    const showLinks = settings.sharedLinks;
+    const participants = new Set();
+    const shared = new Map();
+    const seenComments = new Set();
+    const currentURL = new URL(location.href);
+    currentURL.hash = '';
+    let next = nextCommentPage(document, currentURL);
+    if (Number(currentURL.searchParams.get('p')) > 1) {
+      next = new URL(currentURL);
+      next.searchParams.delete('p');
+    }
+
+    const count = element('p');
+    if (settings.participantCount) tools.append(count);
+    const status = element('p');
+    status.setAttribute('role', 'status');
+    status.hidden = true;
+    tools.append(status);
+
+    const links = element('details');
+    const heading = element('summary');
+    const list = element('ul');
+    list.className = 'hnt-shared-links';
+    links.append(heading, list);
+    if (showLinks) tools.append(links);
+
+    function renderOverview(partial) {
+      const scope = partial ? ' so far' : '';
+      count.textContent = `${participants.size} distinct ${participants.size === 1 ? 'participant' : 'participants'}${scope} · Includes the submitter and named commenters.`;
+      heading.textContent = `Shared links · ${shared.size}${scope}`;
+      if (!showLinks || !links.open) return;
+
+      const items = document.createDocumentFragment();
+      for (const [href, { firstComment, comments }] of shared) {
+        const item = element('li');
+        const countText = comments.size === 1 ? '1 comment' : `${comments.size} comments`;
+        item.append(link(href, href), ` · ${countText} · `, link('View a mention', `/item?id=${firstComment}`));
+        items.append(item);
+      }
+      if (!shared.size) items.append(element('li', 'No shared links found in comments.'));
+      list.replaceChildren(items);
+    }
+
+    collectThreadOverview(document, currentURL, participants, shared, seenComments, showLinks);
+    let partial = Boolean(next);
+    renderOverview(partial);
+    links.addEventListener('toggle', () => renderOverview(partial));
+    if (!next) return;
+
+    status.textContent = 'Counting participants and links across comment pages…';
+    status.hidden = false;
+
+    async function loadRemainingPages() {
+      const visited = new Set([currentURL.href]);
+      try {
+        while (tools.isConnected && next && !visited.has(next.href) && visited.size < 30) {
+          const pageURL = next;
+          visited.add(pageURL.href);
+          const response = await fetch(pageURL, {
+            signal: AbortSignal.timeout(10000),
+            redirect: 'error',
+          });
+          if (!response.ok) throw new Error('Could not load a comment page');
+          const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+          if (!tools.isConnected) return;
+          if (!page.querySelector('#hnmain .comment-tree')) throw new Error('Comment table missing');
+          collectThreadOverview(page, pageURL, participants, shared, seenComments, showLinks);
+          next = nextCommentPage(page, pageURL);
+          if (next?.href === currentURL.href) next = nextCommentPage(document, currentURL);
+          renderOverview(Boolean(next));
+        }
+      } catch {
+        // Keep the results already collected and label them as partial.
+      }
+      if (!tools.isConnected) return;
+      partial = Boolean(next);
+      status.hidden = !partial;
+      status.textContent = partial ? 'Some comment pages could not be included. The totals are partial.' : '';
+      renderOverview(partial);
+    }
+
+    queueMicrotask(loadRemainingPages);
+  }
+
+  function renderDiscussion() {
+    if (location.pathname !== '/item') return;
+
+    const main = document.querySelector('#hnmain');
+    if (!main) return;
+    document.getElementById('hn-tools-panel')?.remove();
+    for (const badge of main.querySelectorAll('.hnt-owned-op')) badge.remove();
+
+    const submission = main.querySelector('.fatitem');
+    const op = submission?.querySelector('.titleline')
+      ? submission.querySelector(`:is(.subtext, .subline) :is(${profileLink})`)
+      : null;
+    updateOP(op, 'Original poster', false);
+
+    const tree = main.querySelector('.comment-tree');
+    if (!tree) return;
+
+    const comments = [];
+    const threads = [];
+    const users = new Map();
+    let root = null;
+
+    for (const row of tree.querySelectorAll('tr.comtr[id]')) {
+      const author = row.querySelector('.comhead')?.querySelector(profileLink);
+      const body = row.querySelector('.commtext');
+      const age = row.querySelector('.comhead .age');
+      const depth = row.querySelector('.ind')?.getAttribute('indent');
+      const isOP = Boolean(author && author.href === op?.href);
+      if (isOP) updateOP(author, 'OP', true);
+
+      const comment = {
+        id: row.id,
+        author,
+        body,
+        isOP,
+        age: age?.textContent.trim() || '',
+        permalink: age?.querySelector('a')?.href,
+        timestamp: age?.getAttribute('title')?.match(
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/,
+        )?.[0] || '',
+        replies: 0,
+      };
+
+      if (depth === '0') {
+        root = comment;
+        threads.push(root);
+      }
+      if (!body) continue;
+      comments.push(comment);
+      if (root && Number(depth) > 0) root.replies++;
+
+      if (author) {
+        const user = users.get(author.href) || {
+          name: author.textContent.trim(), href: author.href, posts: [],
+        };
+        user.posts.push(comment);
+        users.set(author.href, user);
+      }
+    }
+
+    if (!settings.participantCount && !settings.sharedLinks && (!settings.discussion || !comments.length)) return;
+
+    const tools = element('details');
+    tools.id = 'hn-tools-panel';
+    tools.open = true;
+    tools.append(element('summary', 'Hacker News tools'));
+    tree.before(tools);
+    addThreadOverview(tools);
+    if (!settings.discussion || !comments.length) return;
+
+    const panel = element('details');
+    panel.id = 'hn-discussion-tools';
+    panel.open = settings.discussionOpen;
+    panel.append(
+      element('summary', `Discussion tools · ${comments.length} comments`),
+      element('p', 'Counts cover comments loaded on this page.'),
+    );
+
+    function ranking(title, entries, limit, emptyText, renderCount) {
+      const list = element('ol');
+      const shown = limit === 'all' ? entries : entries.slice(0, Number(limit));
+      for (const entry of shown) {
+        const item = element('li');
+        item.append(link(entry.name, entry.href), ' · ', renderCount(entry));
+        list.append(item);
+      }
+      if (!shown.length) list.append(element('li', emptyText));
+      panel.append(element('strong', title), list);
+    }
+
+    if (settings.users) {
+      const byName = (a, b) => a.name.localeCompare(b.name);
+      const sorts = {
+        most: (a, b) => b.posts.length - a.posts.length || byName(a, b),
+        least: (a, b) => a.posts.length - b.posts.length || byName(a, b),
+        name: byName,
+        nameDesc: (a, b) => byName(b, a),
+      };
+      const entries = [...users.values()].sort(sorts[settings.userSort]);
+      ranking('Commenter ranking', entries, settings.userLimit, 'No named commenters.', commenterPosts);
+    }
+
+    if (settings.threads) {
+      const sorts = {
+        most: (a, b) => b.replies - a.replies,
+        least: (a, b) => a.replies - b.replies,
+        oldest: (a, b) => compareDate(a, b, 1),
+        newest: (a, b) => compareDate(a, b, -1),
+      };
+      const ordered = [...threads];
+      if (settings.threadSort !== 'native') ordered.sort(sorts[settings.threadSort]);
+
+      const entries = ordered.map(item => {
+        const name = item.author?.textContent.trim() || 'Thread';
+        const excerpt = item.body?.textContent.replace(/\s+/g, ' ').trim() || '';
+        const preview = excerpt.length > 75 ? `${excerpt.slice(0, 75)}…` : excerpt;
+        return {
+          name: preview ? `${name}: ${preview}` : name,
+          href: `#${item.id}`,
+          count: `${item.replies} ${item.replies === 1 ? 'reply' : 'replies'}`,
+        };
+      });
+      ranking('Thread ranking', entries, settings.threadLimit, 'No top-level threads on this page.', entry => entry.count);
+    }
+
+    if (settings.timeline) {
+      const timeline = element('details');
+      timeline.open = settings.timelineOpen;
+      const summary = element('summary');
+      const sort = element('select');
+      for (const [value, label] of choices.timelineSort) sort.add(new Option(label, value));
+      sort.value = settings.timelineSort;
+      const label = element('label', 'Sort by');
+      label.append(sort);
+      const status = element('span');
+      status.setAttribute('role', 'status');
+      const controls = element('div');
+      controls.className = 'hnt-timeline-controls';
+      controls.append(label, status);
+      const list = element('div');
+      list.className = 'hnt-timeline';
+      timeline.append(summary, controls, list);
+      panel.append(timeline);
+
+      function updateSummary() {
+        const order = sort.options[sort.selectedIndex].text;
+        summary.textContent = `Timeline · ${order.toLowerCase()}`;
+      }
+
+      function renderTimeline() {
+        const entries = document.createDocumentFragment();
+        const direction = sort.value === 'newest' ? -1 : 1;
+        const ordered = [...comments].sort((a, b) => compareDate(a, b, direction));
+
+        for (const { id, author, body, isOP, age, timestamp } of ordered) {
+          const entry = element('article');
+          entry.append(author ? link(author.textContent.trim(), author.href) : 'Unknown author');
+          if (isOP && settings.highlightOP) entry.append(makeBadge('OP'));
+          const jump = link(age || 'Original comment', `#${id}`);
+          if (timestamp) jump.title = timestamp;
+
+          entry.append(' · ', jump, copyCommentBody(body));
+          entries.append(entry);
+        }
+        list.replaceChildren(entries);
+        list.scrollTop = 0;
+      }
+
+      sort.addEventListener('change', () => {
+        settings.timelineSort = sort.value;
+        updateSummary();
+        renderTimeline();
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(settings));
+          status.textContent = '';
+        } catch {
+          status.textContent = 'Order changed for this page. Browser storage is unavailable.';
+        }
+      });
+
+      function renderIfOpen() {
+        if (panel.open && timeline.open && !list.hasChildNodes()) renderTimeline();
+      }
+      panel.addEventListener('toggle', renderIfOpen);
+      timeline.addEventListener('toggle', renderIfOpen);
+      updateSummary();
+      renderIfOpen();
+    }
+
+    if (!settings.users && !settings.threads && !settings.timeline) {
+      panel.append(element('p', 'Turn on a discussion tool in HN settings.'));
+    }
+    tools.append(panel);
+  }
+
+  const faviconCache = new Map();
+  const visibleIcons = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      visibleIcons.unobserve(target);
+      drawFavicon(target);
+    }
+  }, { rootMargin: '120px' });
+
+  async function drawFavicon(canvas) {
+    const src = canvas.dataset.src;
+    try {
+      if (!faviconCache.has(src)) {
+        // HN restricts external <img> sources. Decode the icon in the userscript.
+        const request = GM.xmlHttpRequest({ method: 'GET', url: src, anonymous: true, responseType: 'blob' });
+        faviconCache.set(src, request.then(response => {
+          if (response.status !== 200 || !response.response.size) throw new Error('Icon unavailable');
+          return createImageBitmap(response.response);
+        }));
+      }
+      const bitmap = await faviconCache.get(src);
+      if (canvas.isConnected) canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    } catch {
+      canvas.hidden = true;
+    }
+  }
+
+  function renderFavicons() {
+    for (const anchor of document.querySelectorAll('#hnmain .titleline > a[href]')) {
+      let icon = anchor.querySelector('.hnt-story-icon');
+      const hostname = encodeURIComponent(anchor.hostname);
+      const local = anchor.origin === location.origin;
+      const src = local ? location.origin + '/y18.svg' : settings.faviconSource === 'google'
+        ? 'https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&size=32&url=https://' + hostname
+        : 'https://icons.duckduckgo.com/ip3/' + hostname + '.ico';
+      if (icon && (!settings.favicons || icon.dataset.src !== src)) {
+        visibleIcons.unobserve(icon);
+        icon.remove();
+        icon = null;
+      }
+      if (!settings.favicons || !['http:', 'https:'].includes(anchor.protocol)) continue;
+      if (!icon) {
+        icon = element(local ? 'img' : 'canvas');
+        icon.className = 'hnt-story-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.dataset.src = src;
+        icon.width = icon.height = 32;
+        if (local) {
+          icon.alt = '';
+          icon.src = src;
+        } else {
+          visibleIcons.observe(icon);
+        }
+        anchor.prepend(icon);
+      }
+      icon.style.width = icon.style.height = settings.faviconSize + 'px';
+    }
+  }
+
+  async function fetchCommentPeek(href) {
+    const response = await fetch(href, { signal: AbortSignal.timeout(8000), redirect: 'error' });
+    if (!response.ok) throw new Error('Discussion unavailable');
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    if (!page.querySelector('#hnmain .fatitem')) throw new Error('Story missing');
+
+    const comments = [];
+    for (const row of page.querySelectorAll('.comment-tree .comtr')) {
+      const body = row.querySelector('.commtext');
+      const author = row.querySelector('.comhead')?.querySelector(profileLink)?.textContent.trim();
+      comments.push({
+        id: row.id,
+        author: author || 'Unavailable comment',
+        depth: Number(row.querySelector('.ind')?.getAttribute('indent')) || 0,
+        age: row.querySelector('.age')?.textContent.trim(),
+        body,
+      });
+    }
+    return { comments, next: nextCommentPage(page, new URL(href))?.href };
+  }
+
+  function readerComment(comment) {
+    const details = element('details');
+    details.open = true;
+    if (comment.depth >= 4) details.className = 'hnt-deep';
+    const summary = element('summary');
+    summary.append(element('b', comment.author));
+    if (comment.age) summary.append(' · ' + comment.age);
+    details.append(summary);
+    if (comment.body) {
+      const body = element('div');
+      body.className = 'hnt-comment-body';
+      const limit = Number(settings.peekLength);
+      const text = comment.body.textContent;
+      if (limit && text.length > limit) body.textContent = text.slice(0, limit - 1).trimEnd() + '…';
+      else body.append(copyCommentBody(comment.body));
+      details.append(body);
+    }
+    return details;
+  }
+
+  function setupCommentPeek() {
+    if (!['/', '/news'].includes(location.pathname)) return;
+    const panel = element('section');
+    panel.id = 'hnt-comment-peek';
+    panel.hidden = true;
+    panel.setAttribute('role', 'dialog');
+    const title = element('h2');
+    title.id = 'hnt-comment-peek-title';
+    panel.setAttribute('aria-labelledby', title.id);
+    const header = element('header');
+    const fullThread = element('a', 'Open discussion');
+    const dismiss = element('button', '×');
+    dismiss.setAttribute('aria-label', 'Close preview');
+    dismiss.addEventListener('click', dismissReader);
+    header.append(title, fullThread, dismiss);
+    const layout = element('div');
+    layout.className = 'hnt-reader-layout';
+    const nav = element('nav');
+    nav.setAttribute('aria-label', 'Top threads');
+    const content = element('div');
+    content.className = 'hnt-reader-body';
+    content.tabIndex = 0;
+    content.setAttribute('aria-label', 'Selected thread');
+    const status = element('p');
+    status.className = 'hnt-reader-status';
+    status.setAttribute('role', 'status');
+    layout.append(nav, content);
+    panel.append(header, status, layout);
+    document.body.append(panel);
+
+    const cache = new Map();
+    const anchors = [];
+    let active;
+    let openTimer;
+    let closeTimer;
+
+    function close() {
+      clearTimeout(openTimer);
+      clearTimeout(closeTimer);
+      active?.setAttribute('aria-expanded', 'false');
+      active = null;
+      panel.hidden = true;
+    }
+
+    function dismissReader() {
+      if (panel.contains(document.activeElement)) active?.focus({ preventScroll: true });
+      close();
+    }
+
+    function leave() {
+      clearTimeout(openTimer);
+      clearTimeout(closeTimer);
+      if (panel.hidden) close();
+      else if (settings.peekAutoClose) closeTimer = setTimeout(close, 220);
+    }
+
+    function position(anchor) {
+      const margin = 12;
+      const rect = anchor.getBoundingClientRect();
+      const available = innerWidth - margin * 2;
+      const preferred = Math.min(Number(settings.readerWidth), available);
+      const beside = innerWidth - rect.right - margin - 5;
+      const width = beside >= Math.min(preferred, 700) ? Math.min(beside, preferred) : preferred;
+      panel.style.width = width + 'px';
+      panel.style.right = margin + 'px';
+      panel.style.setProperty('--hnt-reader-size', settings.readerSize + 'px');
+    }
+
+    function loadPage(href) {
+      let entry = cache.get(href);
+      if (!entry || Date.now() - entry.time > 60000) {
+        const request = fetchCommentPeek(href).catch(error => {
+          if (cache.get(href) === entry) cache.delete(href);
+          throw error;
+        });
+        entry = { time: Date.now(), request };
+        cache.set(href, entry);
+      }
+      return entry.request;
+    }
+
+    let generation = 0;
+    async function show(anchor, storyTitle) {
+      const view = ++generation;
+      const threads = [];
+      const seen = new Set();
+      const pages = new Set();
+      let next = anchor.href;
+      let selected = 0;
+      let shown = Number(settings.peekCount);
+      let busy = false;
+      const current = () => active === anchor && generation === view && !panel.hidden;
+      title.textContent = storyTitle;
+      fullThread.href = anchor.href;
+      status.textContent = 'Loading comments…';
+      status.hidden = false;
+      layout.hidden = true;
+      nav.replaceChildren();
+      content.replaceChildren();
+      panel.hidden = false;
+      anchor.setAttribute('aria-expanded', 'true');
+      position(anchor);
+
+      function selectThread(index) {
+        selected = index;
+        const stack = [];
+        const fragment = document.createDocumentFragment();
+        for (const comment of threads[index]) {
+          while (stack.length && stack.at(-1).depth >= comment.depth) stack.pop();
+          const node = readerComment(comment);
+          (stack.at(-1)?.node || fragment).append(node);
+          stack.push({ depth: comment.depth, node });
+        }
+        content.replaceChildren(fragment);
+        content.scrollTop = 0;
+        for (const button of nav.querySelectorAll('.hnt-thread-choice')) {
+          button.setAttribute('aria-current', String(Number(button.dataset.index) === index));
+        }
+      }
+
+      function renderNav() {
+        nav.replaceChildren(element('strong', 'Top threads'));
+        threads.slice(0, shown).forEach(([root], index) => {
+          const button = element('button');
+          button.className = 'hnt-thread-choice';
+          button.dataset.index = index;
+          button.setAttribute('aria-current', String(index === selected));
+          button.append(element('span', root.author), element('small', root.body?.textContent.slice(0, 140) || root.age));
+          button.addEventListener('click', () => selectThread(index));
+          nav.append(button);
+        });
+        if (shown < threads.length || next) {
+          const more = element('button', shown < threads.length ? 'More threads' : 'Load next page');
+          more.addEventListener('click', () => {
+            if (shown < threads.length) {
+              shown += Number(settings.peekCount);
+              renderNav();
+            } else appendPage();
+          });
+          nav.append(more);
+        }
+      }
+
+      async function appendPage() {
+        if (busy || !next) return;
+        busy = true;
+        const href = next;
+        try {
+          const result = await loadPage(href);
+          if (!current()) return;
+          pages.add(href);
+          next = pages.has(result.next) ? null : result.next;
+          const oldSize = threads[selected]?.length || 0;
+          for (const comment of result.comments) {
+            if (seen.has(comment.id)) continue;
+            seen.add(comment.id);
+            if (!threads.length || comment.depth === 0) threads.push([]);
+            threads.at(-1).push(comment);
+          }
+          status.hidden = Boolean(threads.length);
+          if (!threads.length) status.textContent = 'No comments to preview yet.';
+          layout.hidden = !threads.length && !next;
+          renderNav();
+          if (threads[selected]?.length && threads[selected].length !== oldSize) {
+            const scroll = content.scrollTop;
+            selectThread(selected);
+            content.scrollTop = scroll;
+          }
+        } catch {
+          if (!current()) return;
+          status.hidden = false;
+          status.textContent = 'Couldn’t load this comment page. ';
+          const retry = element('button', 'Retry');
+          retry.addEventListener('click', appendPage);
+          status.append(retry);
+        } finally {
+          busy = false;
+        }
+      }
+      await appendPage();
+    }
+
+    for (const row of document.querySelectorAll('#hnmain tr.athing[id]')) {
+      const anchor = [...(row.nextElementSibling?.querySelectorAll('.subtext a[href]') || [])]
+        .find(a => /^(?:[\d,]+\s+comments?|discuss)$/i.test(a.textContent.trim()) &&
+          a.origin === location.origin && a.pathname === '/item' &&
+          new URL(a.href).searchParams.get('id') === row.id);
+      if (!anchor) continue;
+      const storyTitle = row.querySelector('.titleline > a')?.textContent || 'Comments';
+      anchors.push(anchor);
+      function enter() {
+        if (!settings.commentPeek) return;
+        clearTimeout(closeTimer);
+        if (active === anchor) return;
+        close();
+        active = anchor;
+        openTimer = setTimeout(() => show(anchor, storyTitle), Number(settings.peekDelay));
+      }
+      anchor.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') enter(); });
+      anchor.addEventListener('pointerleave', leave);
+      anchor.addEventListener('focus', () => { if (anchor.matches(':focus-visible')) enter(); });
+      anchor.addEventListener('blur', event => { if (!panel.contains(event.relatedTarget)) leave(); });
+      anchor.addEventListener('keydown', event => {
+        if (event.key === 'ArrowDown' && active === anchor && !panel.hidden) {
+          event.preventDefault();
+          fullThread.focus({ preventScroll: true });
+        }
+      });
+    }
+    panel.addEventListener('pointerenter', () => clearTimeout(closeTimer));
+    panel.addEventListener('pointerleave', leave);
+    panel.addEventListener('focusin', () => clearTimeout(closeTimer));
+    panel.addEventListener('focusout', leave);
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !active) return;
+      dismissReader();
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!panel.contains(event.target) && !active?.contains(event.target)) close();
+    });
+    window.addEventListener('resize', () => { if (active && !panel.hidden) position(active); });
+    return () => {
+      close();
+      for (const anchor of anchors) {
+        if (settings.commentPeek) {
+          anchor.setAttribute('aria-haspopup', 'dialog');
+          anchor.setAttribute('aria-controls', panel.id);
+          anchor.setAttribute('aria-expanded', 'false');
+        } else {
+          for (const attr of ['aria-haspopup', 'aria-controls', 'aria-expanded']) anchor.removeAttribute(attr);
+        }
+      }
+    };
+  }
+
+  let refreshPeek;
+  function refreshPage() {
+    applyAppearance();
+    refreshPeek?.();
+    renderFavicons();
+    renderDiscussion();
+  }
+
+  function setupPage() {
+    setupSettings();
+    refreshPeek = setupCommentPeek();
+    refreshPage();
+
+    window.addEventListener('storage', event => {
+      if (event.key !== storageKey && event.key !== null) return;
+      settings = readSettings();
+      refreshPage();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupPage, { once: true });
+  } else {
+    setupPage();
+  }
+})();
