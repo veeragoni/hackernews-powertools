@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.21.0
+// @version      1.22.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -182,6 +182,7 @@
     discussion: true,
     threadSummary: true,
     threadChat: true,
+    streamChat: true,
     threadChatLayout: "split",
     summaryLength: "medium",
     summaryMode: "auto",
@@ -598,6 +599,22 @@
   #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> #hnt-thread-chat):has(.hnt-tools-overview > :not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 8px; }
   #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> #hnt-thread-chat) > .hnt-tools-overview { max-height: 70vh; overflow: auto; }
   #hn-tools-panel[data-chat-layout="split"] #hnt-thread-chat { margin-top: 0; }
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(.hnt-tools-overview > :not([hidden])) > #hnt-thread-chat[open] {
+    align-self: stretch;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  #hn-tools-panel[data-chat-layout="split"] #hnt-thread-chat[open]::details-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(.hnt-tools-overview > :not([hidden])) #hnt-thread-chat[open] .hnt-chat-transcript {
+    contain: size;
+    flex: 1 1 0;
+    min-height: min(9rem, 18vh);
+    max-height: none;
+  }
 }
 
 #hn-tools-panel .hnt-summary-output { overflow-wrap: anywhere; max-width: 80ch; }
@@ -612,6 +629,7 @@
 #hnt-thread-chat textarea { margin-block: .7em .4em; display: block; box-sizing: border-box; width: 100%; padding: .5em; font: inherit; }
 #hnt-thread-chat .hnt-chat-actions { display: flex; flex-wrap: wrap; gap: .5em; }
 #hnt-thread-chat .hnt-chat-transcript { max-height: 55vh; overflow-y: auto; }
+#hnt-thread-chat .hnt-streaming { white-space: pre-wrap; }
 #hnt-thread-chat article + article { margin-top: 14px; }
 #hnt-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
 #hn-tools-panel .hnt-shared-links li { margin-block: 5px; }
@@ -927,6 +945,90 @@
     };
   }
 
+  // src/chat-stream.ts
+  async function readChunks(stream, signal, receive) {
+    const reader = stream.getReader();
+    const cancel = () => {
+      void reader.cancel().catch(() => {
+      });
+    };
+    signal.addEventListener("abort", cancel);
+    try {
+      for (; ; ) {
+        signal.throwIfAborted();
+        const { done, value } = await reader.read();
+        signal.throwIfAborted();
+        if (done) break;
+        if (receive(value)) break;
+      }
+    } catch (error2) {
+      cancel();
+      throw error2;
+    } finally {
+      signal.removeEventListener("abort", cancel);
+      reader.releaseLock();
+    }
+  }
+  async function readCompletion(stream, signal, onDelta) {
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let answer = "";
+    let ended = false;
+    let sawEvent = false;
+    let json;
+    function consume(event) {
+      const data = event.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, "")).join("\n");
+      if (ended || !data.trim()) return;
+      sawEvent = true;
+      if (data.trim() === "[DONE]") {
+        ended = true;
+        return;
+      }
+      const packet = JSON.parse(data);
+      if (packet?.error) throw new Error("ChatPanel interrupted the reply. Check the model or agent before retrying.");
+      const choice = packet?.choices?.[0];
+      const text2 = choice?.delta?.content;
+      if (typeof text2 === "string" && text2) {
+        answer += text2;
+        onDelta(text2);
+      }
+      if (choice?.finish_reason) ended = true;
+    }
+    function feed(text2) {
+      buffer += text2;
+      if (!sawEvent && buffer.trimStart().startsWith("{")) {
+        if (!buffer.trimEnd().endsWith("}")) return false;
+        try {
+          json = JSON.parse(buffer);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      let split;
+      while (split = /\r?\n\r?\n/.exec(buffer)) {
+        consume(buffer.slice(0, split.index));
+        buffer = buffer.slice(split.index + split[0].length);
+      }
+      return ended;
+    }
+    await readChunks(stream, signal, (bytes) => feed(decoder.decode(bytes, { stream: true })));
+    if (json !== void 0) return json;
+    feed(decoder.decode());
+    if (!sawEvent && buffer.trimStart().startsWith("{")) return JSON.parse(buffer);
+    consume(buffer);
+    if (!ended) throw new Error("The reply stream ended early.");
+    return { choices: [{ message: { content: answer } }] };
+  }
+  async function readPrompt(stream, signal, onDelta) {
+    let answer = "";
+    await readChunks(stream, signal, (text2) => {
+      answer += text2;
+      onDelta(text2);
+    });
+    return answer;
+  }
+
   // src/abort.ts
   async function untilAborted(pending, signal) {
     signal.throwIfAborted();
@@ -963,22 +1065,28 @@
     }
     return "ChatPanel denied this request. Check access for the selected model or agent in ChatPanel.";
   }
-  async function request(path, signal, body, token) {
+  async function request(path, signal, body, token, onDelta) {
     if (typeof GM === "undefined" || !GM.xmlHttpRequest) throw new Error("Open this discussion with the userscript enabled in Tampermonkey.");
     signal.throwIfAborted();
     const headers = { Accept: "application/json" };
     if (body) headers["Content-Type"] = "application/json";
     if (token) headers.Authorization = "Bearer " + token;
-    const pending = GM.xmlHttpRequest({
-      method: body ? "POST" : "GET",
-      url: gateway + path,
-      anonymous: true,
-      redirect: "error",
-      headers,
-      data: body && JSON.stringify(body),
-      responseType: "json"
-    });
     const controller = new AbortController();
+    const options = { url: gateway + path, anonymous: true, redirect: "error", headers };
+    let reading;
+    function startReading(result) {
+      if (result.status >= 400 && result.status !== 401 && result.status !== 403) return;
+      if (!reading && result.response?.getReader && !controller.signal.aborted) {
+        reading = readCompletion(result.response, controller.signal, onDelta).catch((error2) => {
+          controller.abort(error2);
+          throw error2;
+        });
+        void reading.catch(() => {
+        });
+      }
+    }
+    if (onDelta) headers.Accept = "text/event-stream, application/json";
+    const pending = onDelta ? GM.xmlHttpRequest({ ...options, method: "POST", data: JSON.stringify(body), responseType: "stream", onloadstart: startReading }) : GM.xmlHttpRequest({ ...options, method: body ? "POST" : "GET", data: body && JSON.stringify(body), responseType: "json" });
     const abort = () => controller.abort(signal.reason);
     const stop = () => pending.abort();
     const timeout = window.setTimeout(
@@ -988,7 +1096,10 @@
     signal.addEventListener("abort", abort);
     controller.signal.addEventListener("abort", stop);
     try {
-      const { status, response } = await untilAborted(pending, controller.signal);
+      const raw = await untilAborted(pending, controller.signal);
+      const status = raw.status;
+      if (onDelta) startReading(raw);
+      const response = reading ? await untilAborted(reading, controller.signal) : raw.response;
       if (status === 401 || status === 403) throw new Error(accessError(path, response, !!token));
       if (status < 200 || status >= 300) throw new Error(status ? "ChatPanel returned HTTP " + status + ". Check the selected model and gateway, then try again." : "Start the ChatPanel desktop app or local gateway and allow Tampermonkey to access 127.0.0.1.");
       return response;
@@ -1000,6 +1111,7 @@
       clearTimeout(timeout);
       signal.removeEventListener("abort", abort);
       controller.signal.removeEventListener("abort", stop);
+      if (reading) controller.abort();
     }
   }
   async function listModels(signal) {
@@ -1024,12 +1136,13 @@
     signal.throwIfAborted();
     await GM.setValue(pairingKey, result.token);
   }
-  async function chat(model, messages, signal) {
+  async function chat(model, messages, signal, onDelta) {
     const response = await request(
       completions,
       signal,
-      { model, messages, stream: false },
-      await pairedToken()
+      { model, messages, stream: !!onDelta },
+      await pairedToken(),
+      onDelta
     );
     const answer = response?.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) throw new Error("ChatPanel returned an empty reply. Try another model.");
@@ -1387,6 +1500,7 @@
     addField(tools, "discussion", "Show the Discussion Tools panel");
     addField(tools, "threadSummary", "Show thread summary");
     addField(tools, "threadChat", "Show discussion chat");
+    addField(tools, "streamChat", "Stream discussion chat replies");
     addField(tools, "threadChatLayout", "Discussion chat layout", choices.threadChatLayout);
     addField(tools, "summaryMode", "AI provider", choices.summaryMode);
     const chatPanel = chatPanelSettings(tools, dialog);
@@ -1425,7 +1539,7 @@
     function updateDisabledFields() {
       const summaryEnabled = fields.get("threadSummary").checked;
       const chatEnabled = fields.get("threadChat").checked;
-      fields.get("threadChatLayout").disabled = !chatEnabled;
+      fields.get("streamChat").disabled = fields.get("threadChatLayout").disabled = !chatEnabled;
       const aiEnabled = summaryEnabled || chatEnabled;
       fields.get("summaryLength").disabled = !summaryEnabled;
       fields.get("summaryMode").disabled = !aiEnabled;
@@ -7184,6 +7298,7 @@
       question.value = "";
       sync();
       status.textContent = local ? "Preparing the on-device model…" : "Reading discussion evidence…";
+      let partial = "";
       let session;
       try {
         if (local) session = await api.create({ ...options, signal, initialPrompts: [{ role: "system", content: instruction }] });
@@ -7194,25 +7309,48 @@
         const evidence = discussionEvidence(data, prompt + " " + lastQuestion, local);
         const context = { ...evidence, explorerGraph: currentStoryGraph(), previousSummary: readSummary().slice(0, local ? 500 : 2200) || void 0 };
         status.textContent = "Answering from " + evidence.commentsCollected + " collected comments…";
-        const answer = session ? await session.prompt(JSON.stringify({ evidence: context, conversation: recent, question: prompt }), { signal }) : await chat(model, [
-          { role: "system", content: instruction },
-          { role: "user", content: JSON.stringify(context) },
-          ...recent,
-          { role: "user", content: prompt }
-        ], signal);
+        const onDelta = settings.streamChat ? (text2) => {
+          if (!text2 || signal.aborted) return;
+          const atBottom2 = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
+          if (!partial) {
+            result.replaceChildren();
+            result.classList.add("hnt-streaming");
+            result.setAttribute("aria-busy", "true");
+            status.textContent = "Receiving reply from " + (local ? "on-device AI" : model) + "…";
+          }
+          partial += text2;
+          result.append(text2);
+          if (atBottom2) log.scrollTop = log.scrollHeight;
+        } : void 0;
+        let answer;
+        if (session) {
+          const input = JSON.stringify({ evidence: context, conversation: recent, question: prompt });
+          answer = session.promptStreaming && onDelta ? await readPrompt(session.promptStreaming(input, { signal }), signal, onDelta) : await session.prompt(input, { signal });
+        } else {
+          answer = await chat(model, [
+            { role: "system", content: instruction },
+            { role: "user", content: JSON.stringify(context) },
+            ...recent,
+            { role: "user", content: prompt }
+          ], signal, onDelta);
+        }
         signal.throwIfAborted();
         if (!answer.trim()) throw new Error("The model returned an empty reply.");
         const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
         renderMarkdown(result, answer);
-        if (atBottom) log.scrollTop = Math.min(log.scrollHeight, reply.offsetTop - log.offsetTop);
+        if (atBottom && partial) log.scrollTop = log.scrollHeight;
+        else if (atBottom) log.scrollTop = Math.min(log.scrollHeight, reply.offsetTop - log.offsetTop);
         history.push({ role: "user", content: prompt }, { role: "assistant", content: answer });
         status.textContent = (local ? "On-device AI" : model) + " · " + evidence.excerpts.length + " comment excerpts from " + evidence.commentsCollected + " collected comments." + (data.partial ? " Some pages could not be included." : "");
       } catch (error2) {
         status.textContent = signal.aborted ? "Question canceled." : error2 instanceof Error ? error2.message : "Could not answer this question.";
-        result.textContent = signal.aborted ? "Canceled." : "No reply received.";
+        if (partial) renderMarkdown(result, partial);
+        else result.textContent = signal.aborted ? "Canceled." : "No reply received.";
         if (!question.value) question.value = prompt;
         if (!signal.aborted) setup.hidden = false;
       } finally {
+        result.removeAttribute("aria-busy");
+        result.classList.remove("hnt-streaming");
         session?.destroy();
         window.removeEventListener("pagehide", cancel);
         active = void 0;

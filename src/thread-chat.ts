@@ -1,3 +1,4 @@
+import { readPrompt } from './chat-stream.js';
 import { untilAborted } from './abort.js';
 import { renderMarkdown } from './ai-markdown.js';
 import { chat, type Message } from './chatpanel.js';
@@ -119,6 +120,7 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
     question.value = '';
     sync();
     status.textContent = local ? 'Preparing the on-device model…' : 'Reading discussion evidence…';
+    let partial = '';
     let session: Awaited<ReturnType<NonNullable<typeof api>['create']>> | undefined;
     try {
       if (local) session = await api!.create({ ...options, signal, initialPrompts: [{ role: 'system', content: instruction }] });
@@ -129,25 +131,48 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
       const evidence = discussionEvidence(data, prompt + ' ' + lastQuestion, local);
       const context = { ...evidence, explorerGraph: currentStoryGraph(), previousSummary: readSummary().slice(0, local ? 500 : 2200) || undefined };
       status.textContent = 'Answering from ' + evidence.commentsCollected + ' collected comments…';
-      const answer = session
-        ? await session.prompt(JSON.stringify({ evidence: context, conversation: recent, question: prompt }), { signal })
-        : await chat(model, [
+      const onDelta = settings.streamChat ? (text: string) => {
+        if (!text || signal.aborted) return;
+        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
+        if (!partial) {
+          result.replaceChildren();
+          result.classList.add('hnt-streaming');
+          result.setAttribute('aria-busy', 'true');
+          status.textContent = 'Receiving reply from ' + (local ? 'on-device AI' : model) + '…';
+        }
+        partial += text;
+        result.append(text);
+        if (atBottom) log.scrollTop = log.scrollHeight;
+      } : undefined;
+      let answer: string;
+      if (session) {
+        const input = JSON.stringify({ evidence: context, conversation: recent, question: prompt });
+        answer = session.promptStreaming && onDelta
+          ? await readPrompt(session.promptStreaming(input, { signal }), signal, onDelta)
+          : await session.prompt(input, { signal });
+      } else {
+        answer = await chat(model, [
           { role: 'system', content: instruction }, { role: 'user', content: JSON.stringify(context) }, ...recent, { role: 'user', content: prompt },
-        ], signal);
+        ], signal, onDelta);
+      }
       signal.throwIfAborted();
       if (!answer.trim()) throw new Error('The model returned an empty reply.');
       const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
       renderMarkdown(result, answer);
-      if (atBottom) log.scrollTop = Math.min(log.scrollHeight, reply.offsetTop - log.offsetTop);
+      if (atBottom && partial) log.scrollTop = log.scrollHeight;
+      else if (atBottom) log.scrollTop = Math.min(log.scrollHeight, reply.offsetTop - log.offsetTop);
       history.push({ role: 'user', content: prompt }, { role: 'assistant', content: answer });
       status.textContent = (local ? 'On-device AI' : model) + ' · ' + evidence.excerpts.length + ' comment excerpts from ' +
         evidence.commentsCollected + ' collected comments.' + (data.partial ? ' Some pages could not be included.' : '');
     } catch (error) {
       status.textContent = signal.aborted ? 'Question canceled.' : error instanceof Error ? error.message : 'Could not answer this question.';
-      result.textContent = signal.aborted ? 'Canceled.' : 'No reply received.';
+      if (partial) renderMarkdown(result, partial);
+      else result.textContent = signal.aborted ? 'Canceled.' : 'No reply received.';
       if (!question.value) question.value = prompt;
       if (!signal.aborted) setup.hidden = false;
     } finally {
+      result.removeAttribute('aria-busy');
+      result.classList.remove('hnt-streaming');
       session?.destroy();
       window.removeEventListener('pagehide', cancel);
       active = undefined;

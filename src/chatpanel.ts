@@ -1,3 +1,4 @@
+import { readCompletion } from './chat-stream.js';
 import { untilAborted } from './abort.js';
 
 const gateway = 'http://127.0.0.1:4320';
@@ -25,18 +26,31 @@ function accessError(path: string, response: unknown, hasToken: boolean) {
   return 'ChatPanel denied this request. Check access for the selected model or agent in ChatPanel.';
 }
 
-async function request<T>(path: string, signal: AbortSignal, body?: object, token?: string) {
+async function request<T>(path: string, signal: AbortSignal, body?: object, token?: string, onDelta?: (text: string) => void) {
   if (typeof GM === 'undefined' || !GM.xmlHttpRequest) throw new Error('Open this discussion with the userscript enabled in Tampermonkey.');
   signal.throwIfAborted();
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = 'Bearer ' + token;
-  const pending = GM.xmlHttpRequest<T>({
-    method: body ? 'POST' : 'GET', url: gateway + path, anonymous: true, redirect: 'error',
-    headers, data: body && JSON.stringify(body), responseType: 'json',
-  });
-  // Some userscript managers do not reject the request promise after abort().
   const controller = new AbortController();
+  const options = { url: gateway + path, anonymous: true, redirect: 'error', headers } as const;
+  let reading: Promise<unknown> | undefined;
+  function startReading(result: GMStreamResponse) {
+    if (result.status >= 400 && result.status !== 401 && result.status !== 403) return;
+    if (!reading && result.response?.getReader && !controller.signal.aborted) {
+      reading = readCompletion(result.response, controller.signal, onDelta!).catch(error => {
+        controller.abort(error);
+        throw error;
+      });
+      // The stream can fail before the userscript manager finishes the request.
+      void reading.catch(() => {});
+    }
+  }
+  if (onDelta) headers.Accept = 'text/event-stream, application/json';
+  const pending = onDelta
+    ? GM.xmlHttpRequest({ ...options, method: 'POST', data: JSON.stringify(body), responseType: 'stream', onloadstart: startReading })
+    : GM.xmlHttpRequest<T>({ ...options, method: body ? 'POST' : 'GET', data: body && JSON.stringify(body), responseType: 'json' });
+  // Some userscript managers do not reject the request promise after abort().
   const abort = () => controller.abort(signal.reason);
   const stop = () => pending.abort();
   const timeout = window.setTimeout(() => controller.abort(new Error('ChatPanel timed out. Check the gateway before retrying.')),
@@ -44,12 +58,15 @@ async function request<T>(path: string, signal: AbortSignal, body?: object, toke
   signal.addEventListener('abort', abort);
   controller.signal.addEventListener('abort', stop);
   try {
-    const { status, response } = await untilAborted(pending, controller.signal);
+    const raw = await untilAborted<GMStreamResponse | { status: number; response: T }>(pending, controller.signal);
+    const status = raw.status;
+    if (onDelta) startReading(raw as GMStreamResponse);
+    const response = reading ? await untilAborted(reading, controller.signal) : raw.response as T;
     if (status === 401 || status === 403) throw new Error(accessError(path, response, !!token));
     if (status < 200 || status >= 300) throw new Error(status
       ? 'ChatPanel returned HTTP ' + status + '. Check the selected model and gateway, then try again.'
       : 'Start the ChatPanel desktop app or local gateway and allow Tampermonkey to access 127.0.0.1.');
-    return response;
+    return response as T;
   } catch (error) {
     if (controller.signal.aborted) throw controller.signal.reason;
     if (error instanceof Error) throw error;
@@ -58,6 +75,7 @@ async function request<T>(path: string, signal: AbortSignal, body?: object, toke
     clearTimeout(timeout);
     signal.removeEventListener('abort', abort);
     controller.signal.removeEventListener('abort', stop);
+    if (reading) controller.abort();
   }
 }
 
@@ -83,9 +101,9 @@ export async function pair(input: string, signal: AbortSignal) {
   await GM.setValue(pairingKey, result.token);
 }
 
-export async function chat(model: string, messages: Message[], signal: AbortSignal) {
+export async function chat(model: string, messages: Message[], signal: AbortSignal, onDelta?: (text: string) => void) {
   const response = await request<{ choices?: { message?: { content?: string } }[] }>(completions, signal,
-    { model, messages, stream: false }, await pairedToken());
+    { model, messages, stream: !!onDelta }, await pairedToken(), onDelta);
   const answer = response?.choices?.[0]?.message?.content;
   if (typeof answer !== 'string' || !answer.trim()) throw new Error('ChatPanel returned an empty reply. Try another model.');
   return answer.trim();

@@ -37,6 +37,7 @@ type Availability = Awaited<ReturnType<SummarizerAPI['availability']>>;
 type Monitor = (monitor: EventTarget) => void;
 interface PromptSession {
   clone(options: { signal: AbortSignal }): Promise<PromptSession>;
+  promptStreaming?(text: string, options: { signal: AbortSignal }): ReadableStream<string>;
   prompt(text: string, options: { signal: AbortSignal }): Promise<string>;
   destroy(): void;
 }

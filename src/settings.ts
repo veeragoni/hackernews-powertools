@@ -36,6 +36,7 @@ export const defaults = {
   discussion: true,
   threadSummary: true,
   threadChat: true,
+  streamChat: true,
   threadChatLayout: 'split',
   summaryLength: 'medium',
   summaryMode: 'auto',
