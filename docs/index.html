@@ -3,29 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Customize Hacker News with a resizable story inbox, ranked hover previews, dark themes, shared links and portable profiles.">
+  <meta name="description" content="Customize Hacker News with a resizable story inbox, ranked hover previews, dark themes, shared links, portable profiles and discussion chat through ChatPanel.">
   <meta name="theme-color" content="#171816">
   <title>Hacker News Power Tools</title>
-  <link rel="stylesheet" href="landing.css?v=1.21.0">
+  <link rel="stylesheet" href="landing.css?v=1.26.0">
 </head>
 <body>
   <header class="masthead">
     <a class="brand" href="./"><span class="mark" aria-hidden="true">Y</span> Hacker News Power Tools</a>
-    <nav aria-label="Site navigation"><a href="#tools">Discussion tools</a><a href="#themes">Themes</a><a href="#views">Split views</a><a href="#settings">Settings</a><a href="https://github.com/veeragoni/hackernews-powertools">GitHub ↗</a></nav>
+    <nav aria-label="Site navigation"><a href="#tools">Discussion tools</a><a href="#chatpanel">ChatPanel</a><a href="#themes">Themes</a><a href="#views">Split views</a><a href="#settings">Settings</a><a href="https://github.com/veeragoni/hackernews-powertools">GitHub ↗</a></nav>
   </header>
   <main>
     <section class="intro" aria-labelledby="title">
       <div class="pitch">
         <h1 id="title">Hacker News <em>Power Tools</em></h1>
         <p>Read the front page like an inbox. Follow the replies that go deepest. Collect the links people share, and save the whole setup as your own.</p>
-        <a class="primary" data-install href="releases/1.25.0/hackernews-powertools.user.js">Install v1.25.0 in Tampermonkey <span aria-hidden="true">↗</span></a>
+        <a class="primary" data-install href="releases/1.26.0/hackernews-powertools.user.js">Install v1.26.0 in Tampermonkey <span aria-hidden="true">↗</span></a>
         <small>Enable <a href="https://www.tampermonkey.net/">Tampermonkey</a>, confirm the install, then reload <a href="https://news.ycombinator.com/">Hacker News</a>.</small>
       </div>
       <figure class="hero-shot"><a class="shot " href="screenshots/story-inbox.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Story inbox with a resizable story list and native HN discussion — open full size"><img src="screenshots/story-inbox.png?v=1.12.1" loading="lazy" alt="Story inbox with a resizable story list and native HN discussion"></a></figure>
     </section>
     <section class="feature" id="tools">
       <div class="section-title"><h2>Inside a discussion</h2><p>Read shared links, Markdown summaries and thread rankings on the left. Ask a question in <strong>Chat with this discussion</strong> on the right. Replies stream above the question box in a pane that fills the height of the tools. Chat moves below the tools when space is tight.</p></div>
-      <figure class="discussion-chat-shot"><a class="shot" href="screenshots/discussion-chat.png?v=1.22.0" target="_blank" rel="noopener"><img src="screenshots/discussion-chat.png?v=1.22.0" loading="lazy" alt="Hacker News tools with shared links and rankings on the left and a chat about the Dropbox thread on the right"></a></figure>
+      <article class="chatpanel-feature" id="chatpanel" aria-labelledby="chatpanel-title">
+        <div>
+          <h3 id="chatpanel-title">Chat with the thread through ChatPanel</h3>
+          <p>Ask what a participant said across the discussion. Power Tools finds their comments and sends the evidence to your selected ChatPanel model or agent. Follow the citations back to HN.</p>
+          <p>In <strong>HN settings → Hacker News tools</strong>, choose <strong>ChatPanel</strong> as your AI provider. Enter your local or remote gateway URL, load the models, and save your choice. Pair your browser to use a coding agent such as Codex.</p>
+          <div class="chatpanel-links"><a href="https://chatpanel.net/">Get ChatPanel ↗</a><a href="https://chatpanel.net/docs">Gateway and pairing guide ↗</a></div>
+        </div>
+        <figure><a class="shot" href="screenshots/chatpanel-author-chat.png" target="_blank" rel="noopener"><img src="screenshots/chatpanel-author-chat.png" loading="lazy" alt="Codex answering a question through ChatPanel using four comments by simonw"></a>
+          <figcaption>Four comments by simonw in the <a href="https://news.ycombinator.com/item?id=50857431">GPT-6.3 Astra discussion</a>. <a href="screenshots/discussion-chat.png?v=1.22.0">View the full split layout</a>.</figcaption>
+        </figure>
+      </article>
       <div class="pair">
         <article><h3>Shared links</h3><p>See how many comments mention each URL. Open the URL or a mention in a new tab and keep your place in the discussion.</p><a class="shot " href="screenshots/shared-links.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Expanded Shared links list with URLs, comment counts and mention links — open full size"><img src="screenshots/shared-links.png?v=1.12.1" loading="lazy" alt="Expanded Shared links list with URLs, comment counts and mention links"></a></article>
         <article><h3>Discussion tools</h3><p>Browse commenter and thread rankings. Expand a participant to read their posts, or jump to the original thread.</p><a class="shot " href="screenshots/discussion-tools.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Expanded Discussion tools panel showing commenter and thread rankings — open full size"><img src="screenshots/discussion-tools.png?v=1.12.1" loading="lazy" alt="Expanded Discussion tools panel showing commenter and thread rankings"></a></article>

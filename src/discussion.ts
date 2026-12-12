@@ -199,11 +199,18 @@ function addThreadOverview(tools: HTMLElement, workspace: HTMLElement) {
   status.hidden = false;
 
   async function loadRemainingPages() {
-    const visited = new Set([currentURL.href]);
+    const currentPage = Number(currentURL.searchParams.get('p')) || 1;
+    const visited = new Set<number>(currentPage === 1 ? [1] : []);
     try {
-      while (tools.isConnected && next && !visited.has(next.href) && visited.size < 30) {
+      while (tools.isConnected && next && visited.size < 30) {
         const pageURL = next;
-        visited.add(pageURL.href);
+        const number = Number(pageURL.searchParams.get('p')) || 1;
+        if (visited.has(number)) break;
+        visited.add(number);
+        if (number === currentPage) {
+          next = nextCommentPage(document, currentURL);
+          continue;
+        }
         const response = await fetch(pageURL, {
           signal: AbortSignal.timeout(10000),
           redirect: 'error',
@@ -214,7 +221,6 @@ function addThreadOverview(tools: HTMLElement, workspace: HTMLElement) {
         if (!page.querySelector('#hnmain .comment-tree')) throw new Error('Comment table missing');
         collectThreadOverview(page, pageURL, participants, shared, seenComments, showLinks || settings.threadChat, collectedComments);
         next = nextCommentPage(page, pageURL);
-        if (next?.href === currentURL.href) next = nextCommentPage(document, currentURL);
         renderOverview(Boolean(next));
       }
     } catch {

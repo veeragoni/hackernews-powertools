@@ -46,7 +46,10 @@ figcaption { margin: 10px 5px 0; }
 .themes .choice { border: 1px solid var(--line); border-radius: 20px; padding: 5px 15px; }
 .themes .choice[aria-current="true"] { border-color: var(--accent); }
 .themes .gallery img { width: 100%; max-height: none; }
-.discussion-chat-shot { margin-bottom: 24px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.chatpanel-feature { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: clamp(16px, 3vw, 42px); padding: clamp(16px, 2vw, 28px); margin-bottom: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.chatpanel-feature h3 { font-size: clamp(22px, 2.5vw, 34px); line-height: 1.1; }
+.chatpanel-feature figure { width: 100%; max-width: 550px; justify-self: center; }
+.chatpanel-links { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 15px; color: var(--accent); }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 3vw, 42px); }
 h3, summary { margin: 0 0 6px; font-size: 19px; font-weight: 650; }
 article p, .timeline p { margin: 0 0 13px; }
@@ -67,7 +70,7 @@ footer { justify-content: space-between; border-top: 1px solid var(--line); padd
   .pitch { max-width: 64ch; }
   .section-title { display: block; }
   .section-title p { margin-top: 10px; max-width: 64ch; }
-  .pair { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .pair, .chatpanel-feature { grid-template-columns: minmax(0, 1fr); gap: 28px; }
 }
 @media (max-width: 650px) {
   .masthead { align-items: flex-start; flex-direction: column; padding-block: 12px; }

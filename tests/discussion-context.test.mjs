@@ -29,3 +29,33 @@ test('a question can reach a late OP reply beyond the summary cutoff and retain 
     assert.equal(result.partial, true);
   }
 });
+
+test('a named author gets coverage across pages and branches before other authors or mentions', () => {
+  const decoys = Array.from({ length: 80 }, (_, i) => ({
+    id: String(i + 1), author: 'other', text: 'simonw said this across all comments. '.repeat(80), page: 1, depth: 0,
+  }));
+  const originals = ['one', 'two', 'three', 'four'].map((text, i) => ({
+    id: String(100 + i), author: 'simonw', text, page: i % 2 + 1, depth: 1, parent: String(i + 1),
+  }));
+  const data = { title: 'Test', submitter: 'other', comments: [...decoys, ...originals],
+    shared: new Map(), partial: false, participants: 2, storyText: '', storyURL: '' };
+  for (const compact of [true, false]) {
+    const question = 'what did simonw said overall across all comments';
+    for (const q of [question, '@SIMONW’s take?', 'What else did he say?']) {
+      const evidence = discussionEvidence(data, q, compact, question);
+      assert.deepEqual(evidence.authorCoverage, [{ author: 'simonw', found: 4, included: 4, shortened: 0 }]);
+      assert.deepEqual(new Set(evidence.excerpts.slice(0, 4).map(c => c.id)), new Set(originals.map(c => c.id)));
+      assert(evidence.excerpts.some(c => c.id === '2'));
+    }
+    assert.deepEqual(discussionEvidence(data, 'What about the pricing?', compact, question).authorCoverage, []);
+    assert.deepEqual(discussionEvidence(data, 'What did @missing say?', compact, question).authorCoverage,
+      [{ author: 'missing', found: 0, included: 0, shortened: 0 }]);
+    const changed = discussionEvidence(data, 'What did @other say?', compact, question);
+    assert.equal(changed.authorCoverage.length, 1);
+    const [coverage] = changed.authorCoverage;
+    assert.equal(coverage.author, 'other');
+    assert.equal(coverage.found, decoys.length);
+    assert.equal(coverage.included, changed.excerpts.filter(c => c.author === 'other').length);
+    assert(coverage.shortened > 0);
+  }
+});
