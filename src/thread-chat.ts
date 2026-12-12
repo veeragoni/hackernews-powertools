@@ -33,7 +33,12 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
   setup.hidden = clear.hidden = true;
   const actions = element('div');
   actions.className = 'hnt-chat-actions';
-  actions.append(send, clear, setup);
+  const keyHint = element('small', settings.chatEnterToSend
+    ? 'Enter to send · Shift+Enter for a new line'
+    : 'Ctrl+Enter or ⌘+Enter to send');
+  keyHint.id = 'hnt-chat-send-hint';
+  question.setAttribute('aria-describedby', keyHint.id);
+  actions.append(send, clear, setup, keyHint);
   const composer = element('div');
   composer.className = 'hnt-chat-composer';
   composer.append(question, actions, status);
@@ -249,12 +254,12 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
   }
   send.addEventListener('click', submit);
   question.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
-      event.preventDefault();
-      void submit(event);
-    }
+    if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        event.shiftKey || event.altKey) return;
+    if (!settings.chatEnterToSend && !event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    if (!event.repeat) void submit(event);
   });
-  question.title = 'Ctrl+Enter or ⌘+Enter to send';
   sync();
   return () => {
     disposed = true;

@@ -38,6 +38,7 @@ export const defaults = {
   threadSummary: true,
   threadChat: true,
   streamChat: true,
+  chatEnterToSend: true,
   rememberThreadChat: true,
   threadChatLayout: 'split',
   summaryLength: 'medium',

@@ -109,6 +109,7 @@ export function setupSettings(refreshPage: () => void) {
   addField(tools, 'threadSummary', 'Show thread summary');
   addField(tools, 'threadChat', 'Show discussion chat');
   addField(tools, 'rememberThreadChat', 'Remember chat for each discussion');
+  addField(tools, 'chatEnterToSend', 'Press Enter to send chat messages');
   addField(tools, 'streamChat', 'Stream discussion chat replies');
   addField(tools, 'threadChatLayout', 'Discussion chat layout', choices.threadChatLayout);
   addField(tools, 'summaryMode', 'AI provider', choices.summaryMode);
@@ -156,6 +157,7 @@ export function setupSettings(refreshPage: () => void) {
   function updateDisabledFields() {
     const summaryEnabled = (fields.get('threadSummary') as HTMLInputElement).checked;
     const chatEnabled = (fields.get('threadChat') as HTMLInputElement).checked;
+    fields.get('chatEnterToSend')!.disabled = !chatEnabled;
     fields.get('rememberThreadChat')!.disabled = !chatEnabled;
     fields.get('streamChat')!.disabled = fields.get('threadChatLayout')!.disabled = !chatEnabled;
     const aiEnabled = summaryEnabled || chatEnabled;

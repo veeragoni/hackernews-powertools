@@ -340,7 +340,8 @@
 #hn-tools-panel .hnt-summary-output table { display: block; overflow-x: auto; border-collapse: collapse; }
 #hn-tools-panel .hnt-summary-output :is(th, td) { border: 1px solid var(--hnt-border); padding: .3em .5em; }
 #hnt-thread-chat textarea { margin-block: .7em .4em; display: block; box-sizing: border-box; width: 100%; padding: .5em; font: inherit; }
-#hnt-thread-chat .hnt-chat-actions { display: flex; flex-wrap: wrap; gap: .5em; }
+#hnt-thread-chat .hnt-chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
+#hnt-chat-send-hint { color: var(--hnt-muted); }
 #hnt-thread-chat .hnt-chat-transcript { max-height: 55vh; overflow-y: auto; }
 #hnt-thread-chat .hnt-streaming { white-space: pre-wrap; }
 #hnt-thread-chat article + article { margin-top: 14px; }

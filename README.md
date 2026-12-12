@@ -83,7 +83,7 @@ For a coding agent, run `chatpanel-gateway pair` on the computer running the sel
 
 Summaries and chat replies render Markdown, including headings, lists, links, tables and code. Open **Hacker News tools → Chat with this discussion** to ask a question, even before generating a summary. Try “Which thread has the most replies, and what did the OP say about it?” Follow the comment citations to check the answer.
 
-On wide screens, **Chat with this discussion** opens on the right of **Hacker News tools**. Shared links, the summary and rankings appear on the left. The open chat fills the height of the tools beside it. The conversation scrolls above the question box. Send a follow-up with **Ask question**, **Ctrl+Enter** or **⌘+Enter**. On a narrow screen or inside a narrow inbox pane, chat stacks below the tools. To keep that arrangement on desktop, choose **HN settings → Hacker News tools → Discussion chat layout → Chat below tools**.
+On wide screens, **Chat with this discussion** opens on the right of **Hacker News tools**. Shared links, the summary and rankings appear on the left. The open chat fills the height of the tools beside it. The conversation scrolls above the question box. Press **Enter** to send and **Shift+Enter** for a new line. **Ctrl+Enter** and **⌘+Enter** also send. To use plain Enter for new lines, turn off **Press Enter to send chat messages** in HN settings. On a narrow screen or inside a narrow inbox pane, chat stacks below the tools. To keep that arrangement on desktop, choose **HN settings → Hacker News tools → Discussion chat layout → Chat below tools**.
 
 ![A question and answer beside the links and rankings on the original Dropbox discussion](docs/screenshots/discussion-chat.png)
 

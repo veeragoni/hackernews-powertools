@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.24.0
+// @version      1.25.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -201,6 +201,7 @@
     threadSummary: true,
     threadChat: true,
     streamChat: true,
+    chatEnterToSend: true,
     rememberThreadChat: true,
     threadChatLayout: "split",
     summaryLength: "medium",
@@ -656,7 +657,8 @@
 #hn-tools-panel .hnt-summary-output table { display: block; overflow-x: auto; border-collapse: collapse; }
 #hn-tools-panel .hnt-summary-output :is(th, td) { border: 1px solid var(--hnt-border); padding: .3em .5em; }
 #hnt-thread-chat textarea { margin-block: .7em .4em; display: block; box-sizing: border-box; width: 100%; padding: .5em; font: inherit; }
-#hnt-thread-chat .hnt-chat-actions { display: flex; flex-wrap: wrap; gap: .5em; }
+#hnt-thread-chat .hnt-chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
+#hnt-chat-send-hint { color: var(--hnt-muted); }
 #hnt-thread-chat .hnt-chat-transcript { max-height: 55vh; overflow-y: auto; }
 #hnt-thread-chat .hnt-streaming { white-space: pre-wrap; }
 #hnt-thread-chat article + article { margin-top: 14px; }
@@ -1559,6 +1561,7 @@
     addField(tools, "threadSummary", "Show thread summary");
     addField(tools, "threadChat", "Show discussion chat");
     addField(tools, "rememberThreadChat", "Remember chat for each discussion");
+    addField(tools, "chatEnterToSend", "Press Enter to send chat messages");
     addField(tools, "streamChat", "Stream discussion chat replies");
     addField(tools, "threadChatLayout", "Discussion chat layout", choices.threadChatLayout);
     addField(tools, "summaryMode", "AI provider", choices.summaryMode);
@@ -1599,6 +1602,7 @@
     function updateDisabledFields() {
       const summaryEnabled = fields.get("threadSummary").checked;
       const chatEnabled = fields.get("threadChat").checked;
+      fields.get("chatEnterToSend").disabled = !chatEnabled;
       fields.get("rememberThreadChat").disabled = !chatEnabled;
       fields.get("streamChat").disabled = fields.get("threadChatLayout").disabled = !chatEnabled;
       const aiEnabled = summaryEnabled || chatEnabled;
@@ -7301,7 +7305,10 @@
     setup.hidden = clear.hidden = true;
     const actions = element("div");
     actions.className = "hnt-chat-actions";
-    actions.append(send, clear, setup);
+    const keyHint = element("small", settings.chatEnterToSend ? "Enter to send · Shift+Enter for a new line" : "Ctrl+Enter or ⌘+Enter to send");
+    keyHint.id = "hnt-chat-send-hint";
+    question.setAttribute("aria-describedby", keyHint.id);
+    actions.append(send, clear, setup, keyHint);
     const composer = element("div");
     composer.className = "hnt-chat-composer";
     composer.append(question, actions, status);
@@ -7550,12 +7557,11 @@
     }
     send.addEventListener("click", submit);
     question.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
-        event.preventDefault();
-        void submit(event);
-      }
+      if (event.key !== "Enter" || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.shiftKey || event.altKey) return;
+      if (!settings.chatEnterToSend && !event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      if (!event.repeat) void submit(event);
     });
-    question.title = "Ctrl+Enter or ⌘+Enter to send";
     sync();
     return () => {
       disposed = true;
