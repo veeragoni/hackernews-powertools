@@ -369,7 +369,8 @@
   gap: 6px;
   margin: 6px 0;
 }
-#hnt-settings .hnt-theme-actions input {
+#hnt-settings .hnt-theme-actions input,
+#hnt-settings label > input[type="text"] {
   box-sizing: border-box;
   max-inline-size: 100%;
   padding: 5px 8px;
@@ -431,3 +432,10 @@
     white-space: normal;
   }
 }
+
+#hnt-thread-summary .hnt-chatpanel { max-width: 80ch; }
+#hnt-thread-summary .hnt-chat-controls { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+#hnt-thread-summary .hnt-chatpanel select { max-width: 100%; }
+#hnt-thread-summary .hnt-chatpanel textarea { display: block; box-sizing: border-box; width: 100%; margin: 8px 0; font: inherit; }
+#hnt-thread-summary .hnt-chatpanel button + button { margin-inline-start: 4px; }
+#hnt-thread-summary .hnt-chat-log { max-height: 50vh; overflow: auto; }

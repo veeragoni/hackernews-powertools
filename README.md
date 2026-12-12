@@ -69,11 +69,15 @@ Enable **Start with the panel expanded** to open Discussion tools and Shared lin
 
 In **Hacker News tools → Shared links**, selecting a URL or **View a mention** opens it in a new tab so you can keep reading. Change this under **HN settings → Hacker News tools → Open shared links and mentions in a new tab**.
 
-## Summarize a discussion on your device
+## Summarize a discussion or ask a follow-up
 
-Open **Hacker News tools → Thread summary** and select **Generate summary**. On first use, Chrome may offer **Download model and summarize**. Chrome reuses the downloaded model for later summaries. The model reads the published comments, including replies across HN pages, and generates key points locally. The result shows how many comments it covers and flags incomplete pagination. You can cancel a summary in progress.
+Open **HN settings → Hacker News tools → AI summary mode**. Your profile saves the mode, summary length and optional preferred ChatPanel model or agent ID.
 
-Under **HN settings → Hacker News tools**, you can hide the summary or choose its length. These preferences travel with your profile. Availability depends on Chrome and your device. [Chrome Summarizer API and device requirements](https://developer.chrome.com/docs/ai/summarizer-api)
+- **Automatic** checks the APIs available in the current browser. It prefers a ready on-device model, using the Summarizer API or the Prompt API. If neither can run, the thread offers ChatPanel.
+- **Browser AI only** keeps the discussion on your device. Open **Hacker News tools → Thread summary** and choose **Generate summary**. A browser that needs model files offers a download first. Chrome reuses its model across discussions and may download it again after a low-storage cleanup. Local summaries include published comments across discussion pages and flag pages that could not load. [Chrome model downloads](https://developer.chrome.com/docs/ai/get-started#model_download) · [Summarizer API](https://developer.mozilla.org/en-US/docs/Web/API/Summarizer_API) · [Prompt API](https://developer.chrome.com/docs/ai/prompt-api)
+- **ChatPanel** lets you ask questions in the discussion. Start ChatPanel Desktop or the local gateway, open **Thread summary**, and select **Load ChatPanel models**. Choose a model or agent, then select **Summarize with ChatPanel** or type a question and select **Ask ChatPanel**. Loading the list sends no comments. Each turn sends the thread title, up to 32,000 characters of published comments, and the conversation so far through your gateway. Choosing another model starts a new conversation.
+
+For a coding agent, select **Pair browser** and enter the six-digit code from ChatPanel Desktop or `chatpanel-gateway pair`. Tampermonkey stores the pairing separately from your HN profile. Pair each browser that needs agent access. **Forget pairing** removes its saved credential. [ChatPanel gateway and pairing](https://chatpanel.net/docs)
 
 ## Save, switch, and share profiles
 

@@ -36,6 +36,8 @@ export const defaults = {
   discussion: true,
   threadSummary: true,
   summaryLength: 'medium',
+  summaryMode: 'auto',
+  chatPanelModel: '',
   sharedLinks: true,
   sharedLinksNewTab: true,
   participantCount: true,
@@ -75,6 +77,7 @@ export const choices: Record<string, [string, string][]> = {
   readerWidth: [['800', '800 px'], ['1040', '1040 px'], ['1360', '1360 px']],
   readerSize: [['14', '14 px'], ['16', '16 px'], ['18', '18 px'], ['20', '20 px']],
   peekLength: [['full', 'Full text'], ['180', '180 characters'], ['420', '420 characters'], ['800', '800 characters']],
+  summaryMode: [['auto', 'Automatic'], ['browser', 'Browser AI only'], ['chatpanel', 'ChatPanel']],
   summaryLength: [['short', 'Short'], ['medium', 'Medium'], ['long', 'Long']],
   userSort: [
     ['most', 'Most comments first'],
@@ -116,6 +119,10 @@ export function normalizeSettings(saved?: Partial<Settings> | null): Settings {
       if (typeof value === 'string' && Number.isInteger(width) && width >= inboxWidthRange.min && width <= inboxWidthRange.max) {
         result[key] = String(width);
       }
+      continue;
+    }
+    if (key === 'chatPanelModel') {
+      if (typeof value === 'string' && value.length <= 256) result[key] = value.trim();
       continue;
     }
     if (key === 'inboxCSS') {
