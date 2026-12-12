@@ -1,6 +1,7 @@
 import { element, link } from './hn.js';
 import { type SettingKey, type Settings, normalizeSettings, inboxWidthRange, choices, defaults, settings, setSettings, storageKey } from './settings.js';
 import { setupProfiles } from './profiles.js';
+import { chatPanelSettings } from './chatpanel-settings.js';
 import { themeStudio } from './theme-studio.js';
 
 export function setupSettings(refreshPage: () => void) {
@@ -107,14 +108,8 @@ export function setupSettings(refreshPage: () => void) {
   addField(tools, 'discussion', 'Show the Discussion Tools panel');
   addField(tools, 'threadSummary', 'Show thread summary');
   addField(tools, 'summaryMode', 'AI summary mode', choices.summaryMode);
-  const model = element('input');
-  model.type = 'text';
-  model.maxLength = 256;
-  model.placeholder = 'Optional model ID';
-  const modelLabel = element('label', 'Preferred ChatPanel model or agent ID');
-  modelLabel.append(model);
-  tools.append(modelLabel);
-  fields.set('chatPanelModel', model);
+  const chatPanel = chatPanelSettings(tools, dialog);
+  fields.set('chatPanelModel', chatPanel.model);
   addField(tools, 'summaryLength', 'AI summary length', choices.summaryLength);
   addField(tools, 'sharedLinks', 'Show shared links');
   addField(tools, 'sharedLinksNewTab', 'Open shared links and mentions in a new tab');
@@ -156,7 +151,7 @@ export function setupSettings(refreshPage: () => void) {
   function updateDisabledFields() {
     const summaryEnabled = (fields.get('threadSummary') as HTMLInputElement).checked;
     fields.get('summaryLength')!.disabled = fields.get('summaryMode')!.disabled = !summaryEnabled;
-    model.disabled = !summaryEnabled || fields.get('summaryMode')!.value === 'browser';
+    chatPanel.group.disabled = !summaryEnabled || fields.get('summaryMode')!.value === 'browser';
     fields.get('sharedLinksNewTab')!.disabled = !(fields.get('sharedLinks') as HTMLInputElement).checked;
     for (const key of ['explorerView', 'graphRelation', 'explorerSort'] as const) {
       fields.get(key)!.disabled = fields.get('layout')!.value !== 'explorer';
@@ -174,6 +169,7 @@ export function setupSettings(refreshPage: () => void) {
   }
 
   function fill(values: Settings) {
+    chatPanel.fill(values.chatPanelModel);
     for (const [key, control] of fields) {
       if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = Boolean(values[key]);
       else control.value = String(values[key]);

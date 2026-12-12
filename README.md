@@ -1,5 +1,7 @@
 # Hacker News Power Tools
 
+By Suresh Veeragoni
+
 Read the front page as a two-pane story inbox, or keep the classic list and hover over a comment count to read its thread. Choose your colors, adjust the layout, and share your setup as a profile.
 
 [Visit the landing page](https://veeragoni.github.io/hackernews-powertools/) · [Install in Tampermonkey](https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js)
@@ -69,15 +71,15 @@ Enable **Start with the panel expanded** to open Discussion tools and Shared lin
 
 In **Hacker News tools → Shared links**, selecting a URL or **View a mention** opens it in a new tab so you can keep reading. Change this under **HN settings → Hacker News tools → Open shared links and mentions in a new tab**.
 
-## Summarize a discussion or ask a follow-up
+## Summarize a discussion
 
-Open **HN settings → Hacker News tools → AI summary mode**. Your profile saves the mode, summary length and optional preferred ChatPanel model or agent ID.
+Open **HN settings → Hacker News tools → AI summary mode**. Your profile saves the mode, summary length and selected ChatPanel model or agent.
 
 - **Automatic** checks the APIs available in the current browser. It prefers a ready on-device model, using the Summarizer API or the Prompt API. If neither can run, the thread offers ChatPanel.
 - **Browser AI only** keeps the discussion on your device. Open **Hacker News tools → Thread summary** and choose **Generate summary**. A browser that needs model files offers a download first. Chrome reuses its model across discussions and may download it again after a low-storage cleanup. Local summaries include published comments across discussion pages and flag pages that could not load. [Chrome model downloads](https://developer.chrome.com/docs/ai/get-started#model_download) · [Summarizer API](https://developer.mozilla.org/en-US/docs/Web/API/Summarizer_API) · [Prompt API](https://developer.chrome.com/docs/ai/prompt-api)
-- **ChatPanel** lets you ask questions in the discussion. Start ChatPanel Desktop or the local gateway, open **Thread summary**, and select **Load ChatPanel models**. Choose a model or agent, then select **Summarize with ChatPanel** or type a question and select **Ask ChatPanel**. Loading the list sends no comments. Each turn sends the thread title, up to 32,000 characters of published comments, and the conversation so far through your gateway. Choosing another model starts a new conversation.
+- **ChatPanel** uses the model or agent saved in HN settings. Start ChatPanel Desktop or the local gateway. Under **Hacker News tools → ChatPanel**, select **Load models**, choose a **Summary model or agent**, and **Save changes**. In a discussion, open **Thread summary → Generate summary**. This sends the title and up to 32,000 characters of published comments to the selected model.
 
-For a coding agent, select **Pair browser** and enter the six-digit code from ChatPanel Desktop or `chatpanel-gateway pair`. Tampermonkey stores the pairing separately from your HN profile. Pair each browser that needs agent access. **Forget pairing** removes its saved credential. [ChatPanel gateway and pairing](https://chatpanel.net/docs)
+For a coding agent, run `chatpanel-gateway pair` on the computer running your browser, then select **Pair browser** in HN settings. Paste the six-digit code with or without the hyphen. Wait for **This browser is paired with ChatPanel**. Tampermonkey stores the pairing separately from your HN profile. Pair each browser that needs agent access. **Forget pairing** removes its saved credential. [ChatPanel gateway and pairing](https://chatpanel.net/docs)
 
 ## Save, switch, and share profiles
 

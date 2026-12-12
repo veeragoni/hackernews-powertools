@@ -1,10 +1,12 @@
 {
   "name": "hackernews-powertools",
   "private": true,
+  "author": "Suresh Veeragoni",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "npm run typecheck && node scripts/build.mjs --check",
+    "test": "node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

@@ -2,6 +2,7 @@ import { untilAborted } from './abort.js';
 import { element } from './hn.js';
 import { settings } from './settings.js';
 import { findNativeSummary, summarizeText, type LocalSummarizer } from './native-summary.js';
+import { summaryButton } from './summary-button.js';
 import { addChatPanel } from './chatpanel-view.js';
 
 export type ReadThread = () => Promise<{ comments: string[]; partial: boolean }>;
@@ -13,8 +14,7 @@ export function addThreadSummary(tools: HTMLElement, readThread: ReadThread) {
   const section = element('details');
   section.id = 'hnt-thread-summary';
   section.open = settings.discussionOpen;
-  const generate = element('button', 'Generate summary');
-  generate.type = 'button';
+  const { button: generate, label } = summaryButton('Generate summary');
   generate.disabled = true;
   const status = element('p');
   status.setAttribute('role', 'status');
@@ -34,7 +34,7 @@ export function addThreadSummary(tools: HTMLElement, readThread: ReadThread) {
         generate.disabled = false;
         status.textContent = native.state === 'available' ? 'Generate key points on this device.' :
           'Your browser needs its AI model before it can summarize on this device.';
-        if (native.state === 'downloadable') generate.textContent = 'Download model and summarize';
+        if (native.state === 'downloadable') label.textContent = 'Download model and summarize';
         return;
       }
     }
@@ -57,7 +57,7 @@ export function addThreadSummary(tools: HTMLElement, readThread: ReadThread) {
     active = controller;
     const { signal } = controller;
     window.addEventListener('pagehide', cancel);
-    generate.textContent = 'Cancel';
+    label.textContent = 'Cancel';
     status.textContent = 'Preparing the on-device model…';
     output.textContent = '';
     let model: LocalSummarizer | undefined;
@@ -92,7 +92,7 @@ export function addThreadSummary(tools: HTMLElement, readThread: ReadThread) {
       model?.destroy();
       window.removeEventListener('pagehide', cancel);
       active = undefined;
-      generate.textContent = 'Generate summary';
+      label.textContent = 'Generate summary';
     }
   });
   return () => { disposed = true; cancel(); disposeChat?.(); };

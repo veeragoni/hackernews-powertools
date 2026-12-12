@@ -433,9 +433,8 @@
   }
 }
 
-#hnt-thread-summary .hnt-chatpanel { max-width: 80ch; }
-#hnt-thread-summary .hnt-chat-controls { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-#hnt-thread-summary .hnt-chatpanel select { max-width: 100%; }
-#hnt-thread-summary .hnt-chatpanel textarea { display: block; box-sizing: border-box; width: 100%; margin: 8px 0; font: inherit; }
-#hnt-thread-summary .hnt-chatpanel button + button { margin-inline-start: 4px; }
-#hnt-thread-summary .hnt-chat-log { max-height: 50vh; overflow: auto; }
+#hnt-settings .hnt-chat-controls { display: flex; gap: 6px; flex-wrap: wrap; margin-block: 6px; }
+#hnt-settings #hnt-chatpanel-model { min-width: 0; max-width: 100%; }
+#hnt-settings .hnt-chat-controls + p:empty { display: none; }
+#hnt-thread-summary .hnt-ai-action:not([hidden]) { display: inline-flex; gap: 6px; align-items: center; padding: 4px 8px; }
+#hnt-thread-summary .hnt-ai-action svg { flex: none; }
