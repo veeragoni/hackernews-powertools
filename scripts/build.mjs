@@ -14,6 +14,7 @@ const bundle = await build({
   charset: 'utf8',
   loader: { '.css': 'text' },
   banner: { js: metadata.trimEnd() + '\n\n// Generated from src/ with npm run build.' },
+  footer: { js: '/* markdown-it license\n' + await readFile(new URL('node_modules/markdown-it/LICENSE', root), 'utf8') + '*/' },
   write: false,
 });
 const script = bundle.outputFiles[0].text;

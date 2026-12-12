@@ -49,3 +49,22 @@ export function storyGraph<T extends GraphStory>(
   }
   return { graph, ordered };
 }
+
+// The inbox reader is a same-origin frame. Read only the selected story's visible group.
+export function currentStoryGraph() {
+  if (window.name !== 'hnt-inbox-discussion' || window.parent === window) return;
+  let host: ShadowRoot | null | undefined;
+  try { host = window.parent.document.getElementById('hnt-inbox')?.shadowRoot; }
+  catch { return; }
+  const id = new URL(location.href).searchParams.get('id');
+  if (!host || !id || !/^\d+$/.test(id)) return;
+  const cluster = host.querySelector(`.graph-cluster a[href="/item?id=${id}"]`)?.closest('.graph-cluster');
+  if (!cluster) return;
+  const rows = Array.from(cluster.querySelectorAll<HTMLAnchorElement>('a.story-row'));
+  return {
+    relation: host.querySelector<HTMLSelectElement>('.graph-tools select')?.value,
+    group: cluster.getAttribute('aria-label'),
+    visibleStories: rows.length,
+    stories: rows.slice(0, 12).map(a => ({ title: a.querySelector('.story-title')?.textContent?.slice(0, 180), discussion: a.href })),
+  };
+}

@@ -1,8 +1,10 @@
 import { element, link, profileLink, copyCommentBody, nextCommentPage } from './hn.js';
 import { choices, settings, storageKey } from './settings.js';
+import { addThreadChat } from './thread-chat.js';
+import type { CollectedComment, ReadThread, SharedLink } from './discussion-context.js';
 import { addThreadSummary } from './thread-summary.js';
 
-let cancelSummary: (() => void) | undefined;
+let disposeDiscussionAI: (() => void) | undefined;
 
 interface DiscussionComment {
   id: string;
@@ -15,7 +17,7 @@ interface DiscussionComment {
   replies: number;
 }
 interface Commenter { name: string; href: string; posts: DiscussionComment[] }
-interface SharedLink { firstComment: string; comments: Set<string> }
+
 
 function makeBadge(text: string) {
   const badge = element('span', text);
@@ -68,7 +70,7 @@ function commenterPosts(user: Commenter) {
   return details;
 }
 
-function collectThreadOverview(page: Document, pageURL: URL, participants: Set<string>, shared: Map<string, SharedLink>, seenComments: Set<string>, includeLinks: boolean, summaryComments?: string[]) {
+function collectThreadOverview(page: Document, pageURL: URL, participants: Set<string>, shared: Map<string, SharedLink>, seenComments: Set<string>, includeLinks: boolean, collectedComments?: CollectedComment[]) {
   function addAuthor(anchor: Element | null | undefined) {
     if (!anchor) return;
     const account = new URL(anchor.getAttribute('href')!, pageURL).searchParams.get('id');
@@ -82,15 +84,21 @@ function collectThreadOverview(page: Document, pageURL: URL, participants: Set<s
 
   for (const row of page.querySelectorAll('#hnmain .comment-tree tr.comtr[id]')) {
     const body = row.querySelector<HTMLElement>('.commtext');
-    if (!body || seenComments.has(row.id)) continue;
+    if (seenComments.has(row.id)) continue;
     seenComments.add(row.id);
     const author = row.querySelector('.comhead')?.querySelector<HTMLAnchorElement>(profileLink);
-    addAuthor(author);
-    if (summaryComments) {
-      const text = body.textContent.trim();
-      if (text) summaryComments.push((author?.textContent.trim() || 'Commenter') + ': ' + text);
+    if (body) addAuthor(author);
+    if (collectedComments) {
+      const parent = Array.from(row.querySelectorAll<HTMLAnchorElement>('.navs a')).find(a => a.textContent.trim() === 'parent');
+      const parentURL = parent && new URL(parent.getAttribute('href')!, pageURL);
+      collectedComments.push({
+        id: row.id, author: author?.textContent.trim() || '', text: body?.textContent.trim() || '',
+        page: Number(pageURL.searchParams.get('p')) || 1,
+        depth: Math.max(0, Math.min(100, parseInt(row.querySelector('.ind')?.getAttribute('indent') || '0', 10) || 0)),
+        parent: parentURL?.hash.slice(1) || (parentURL?.pathname === '/item' ? parentURL.searchParams.get('id') || undefined : undefined),
+      });
     }
-    if (!includeLinks) continue;
+    if (!includeLinks || !body) continue;
 
     for (const anchor of body.querySelectorAll('a[href]')) {
       const url = URL.parse(anchor.getAttribute('href')!, pageURL);
@@ -103,9 +111,9 @@ function collectThreadOverview(page: Document, pageURL: URL, participants: Set<s
 }
 
 function addThreadOverview(tools: HTMLElement) {
-  if (!settings.participantCount && !settings.sharedLinks && !settings.threadSummary) return;
+  if (!settings.participantCount && !settings.sharedLinks && !settings.threadSummary && !settings.threadChat) return;
 
-  const summaryComments: string[] | undefined = settings.threadSummary ? [] : undefined;
+  const collectedComments: CollectedComment[] | undefined = settings.threadSummary || settings.threadChat ? [] : undefined;
   const showLinks = settings.sharedLinks;
   const participants = new Set<string>();
   const shared = new Map<string, SharedLink>();
@@ -160,7 +168,7 @@ function addThreadOverview(tools: HTMLElement) {
     list.replaceChildren(items);
   }
 
-  collectThreadOverview(document, currentURL, participants, shared, seenComments, showLinks, summaryComments);
+  collectThreadOverview(document, currentURL, participants, shared, seenComments, showLinks || settings.threadChat, collectedComments);
   let partial = Boolean(next);
   renderOverview(partial);
   links.addEventListener('toggle', () => renderOverview(partial));
@@ -169,11 +177,22 @@ function addThreadOverview(tools: HTMLElement) {
     if (next) loading ??= loadRemainingPages().finally(() => { loading = undefined; });
     return loading;
   }
-  if (summaryComments && (summaryComments.length || next)) {
-    cancelSummary = addThreadSummary(tools, async () => {
+  if (collectedComments && (collectedComments.length || next)) {
+    const submission = document.querySelector('#hnmain .fatitem');
+    const headline = submission?.querySelector<HTMLAnchorElement>('.titleline > a');
+    const readThread: ReadThread = async () => {
       await loadPages();
-      return { comments: summaryComments, partial: Boolean(next) };
-    });
+      return {
+        title: submission?.querySelector('.titleline')?.textContent.trim() || '', storyURL: headline?.href || currentURL.href,
+        submitter: submission?.querySelector(`:is(.subtext, .subline) :is(${profileLink})`)?.textContent.trim() || '',
+        storyText: submission?.querySelector('.toptext')?.textContent.trim() || '',
+        comments: collectedComments, participants: participants.size, shared, partial: Boolean(next),
+      };
+    };
+    let summary = '';
+    const stopSummary = settings.threadSummary && addThreadSummary(tools, readThread, text => { summary = text; });
+    const stopChat = settings.threadChat && addThreadChat(tools, readThread, () => summary);
+    disposeDiscussionAI = () => { if (stopSummary) stopSummary(); if (stopChat) stopChat(); };
   }
   if (!next || (!showLinks && !settings.participantCount)) return;
   status.textContent = 'Counting participants and links across comment pages…';
@@ -193,7 +212,7 @@ function addThreadOverview(tools: HTMLElement) {
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         if (!tools.isConnected) return;
         if (!page.querySelector('#hnmain .comment-tree')) throw new Error('Comment table missing');
-        collectThreadOverview(page, pageURL, participants, shared, seenComments, showLinks, summaryComments);
+        collectThreadOverview(page, pageURL, participants, shared, seenComments, showLinks || settings.threadChat, collectedComments);
         next = nextCommentPage(page, pageURL);
         if (next?.href === currentURL.href) next = nextCommentPage(document, currentURL);
         renderOverview(Boolean(next));
@@ -216,8 +235,8 @@ export function renderDiscussion() {
 
   const main = document.querySelector('#hnmain');
   if (!main) return;
-  cancelSummary?.();
-  cancelSummary = undefined;
+  disposeDiscussionAI?.();
+  disposeDiscussionAI = undefined;
   document.getElementById('hn-tools-panel')?.remove();
   for (const badge of main.querySelectorAll('.hnt-owned-op')) badge.remove();
 
@@ -273,7 +292,7 @@ export function renderDiscussion() {
     }
   }
 
-  if (!settings.threadSummary && !settings.participantCount && !settings.sharedLinks && (!settings.discussion || !comments.length)) return;
+  if (!settings.threadChat && !settings.threadSummary && !settings.participantCount && !settings.sharedLinks && (!settings.discussion || !comments.length)) return;
 
   const tools = element('details');
   tools.id = 'hn-tools-panel';

@@ -107,7 +107,8 @@ export function setupSettings(refreshPage: () => void) {
   const tools = group(form, 'Hacker News tools');
   addField(tools, 'discussion', 'Show the Discussion Tools panel');
   addField(tools, 'threadSummary', 'Show thread summary');
-  addField(tools, 'summaryMode', 'AI summary mode', choices.summaryMode);
+  addField(tools, 'threadChat', 'Show discussion chat');
+  addField(tools, 'summaryMode', 'AI provider', choices.summaryMode);
   const chatPanel = chatPanelSettings(tools, dialog);
   fields.set('chatPanelModel', chatPanel.model);
   addField(tools, 'summaryLength', 'AI summary length', choices.summaryLength);
@@ -150,8 +151,10 @@ export function setupSettings(refreshPage: () => void) {
 
   function updateDisabledFields() {
     const summaryEnabled = (fields.get('threadSummary') as HTMLInputElement).checked;
-    fields.get('summaryLength')!.disabled = fields.get('summaryMode')!.disabled = !summaryEnabled;
-    chatPanel.group.disabled = !summaryEnabled || fields.get('summaryMode')!.value === 'browser';
+    const aiEnabled = summaryEnabled || (fields.get('threadChat') as HTMLInputElement).checked;
+    fields.get('summaryLength')!.disabled = !summaryEnabled;
+    fields.get('summaryMode')!.disabled = !aiEnabled;
+    chatPanel.group.disabled = !aiEnabled || fields.get('summaryMode')!.value === 'browser';
     fields.get('sharedLinksNewTab')!.disabled = !(fields.get('sharedLinks') as HTMLInputElement).checked;
     for (const key of ['explorerView', 'graphRelation', 'explorerSort'] as const) {
       fields.get(key)!.disabled = fields.get('layout')!.value !== 'explorer';

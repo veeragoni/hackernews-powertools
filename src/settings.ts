@@ -35,6 +35,7 @@ export const defaults = {
   muteGreenNames: true,
   discussion: true,
   threadSummary: true,
+  threadChat: true,
   summaryLength: 'medium',
   summaryMode: 'auto',
   chatPanelModel: '',

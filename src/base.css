@@ -291,7 +291,19 @@
 #hn-tools-panel summary { cursor: pointer; font-weight: bold; }
 #hn-tools-panel a { text-decoration: underline; }
 #hn-tools-panel > details { margin: 8px 0 0; }
-#hnt-thread-summary .hnt-summary-output { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 80ch; }
+#hn-tools-panel .hnt-summary-output { overflow-wrap: anywhere; max-width: 80ch; }
+#hn-tools-panel .hnt-summary-output :is(p, ul, ol, blockquote, pre, table) { margin-block: .65em; }
+#hn-tools-panel .hnt-summary-output li + li { margin-top: .35em; }
+#hn-tools-panel .hnt-summary-output :is(ul, ol) { padding-inline-start: 1.6em; }
+#hn-tools-panel .hnt-summary-output :is(h1, h2, h3, h4, h5, h6) { font-size: 1.1em; margin: 1em 0 .4em; }
+#hn-tools-panel .hnt-summary-output pre { max-width: 100%; overflow-x: auto; }
+#hn-tools-panel .hnt-summary-output code { background: var(--hnt-control); padding: .05em .2em; }
+#hn-tools-panel .hnt-summary-output table { display: block; overflow-x: auto; border-collapse: collapse; }
+#hn-tools-panel .hnt-summary-output :is(th, td) { border: 1px solid var(--hnt-border); padding: .3em .5em; }
+#hnt-thread-chat textarea { margin-block: .7em .4em; display: block; box-sizing: border-box; width: min(100%, 72ch); padding: .5em; font: inherit; }
+#hnt-thread-chat .hnt-chat-actions { display: flex; flex-wrap: wrap; gap: .5em; }
+#hnt-thread-chat .hnt-chat-transcript { max-height: 55vh; overflow-y: auto; }
+#hnt-thread-chat article { padding-block: .8em; border-bottom: 1px solid var(--hnt-border); }
 #hnt-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
 #hn-tools-panel .hnt-shared-links li { margin-block: 5px; }
 #hn-discussion-tools ol { margin-top: 4px; }

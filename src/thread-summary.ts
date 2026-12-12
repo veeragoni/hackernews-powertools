@@ -1,3 +1,5 @@
+import { renderMarkdown } from './ai-markdown.js';
+import { summaryLines, type ReadThread } from './discussion-context.js';
 import { untilAborted } from './abort.js';
 import { element } from './hn.js';
 import { settings } from './settings.js';
@@ -5,9 +7,8 @@ import { findNativeSummary, summarizeText, type LocalSummarizer } from './native
 import { summaryButton } from './summary-button.js';
 import { addChatPanel } from './chatpanel-view.js';
 
-export type ReadThread = () => Promise<{ comments: string[]; partial: boolean }>;
 
-export function addThreadSummary(tools: HTMLElement, readThread: ReadThread) {
+export function addThreadSummary(tools: HTMLElement, readThread: ReadThread, saveSummary: (text: string) => void) {
   let native: Awaited<ReturnType<typeof findNativeSummary>>;
   let disposeChat: (() => void) | undefined;
   let disposed = false;
@@ -18,7 +19,7 @@ export function addThreadSummary(tools: HTMLElement, readThread: ReadThread) {
   generate.disabled = true;
   const status = element('p');
   status.setAttribute('role', 'status');
-  const output = element('p');
+  const output = element('div');
   output.className = 'hnt-summary-output';
   section.append(element('summary', 'Thread summary'), status, generate, output);
   tools.append(section);
@@ -42,7 +43,7 @@ export function addThreadSummary(tools: HTMLElement, readThread: ReadThread) {
     status.textContent = 'This browser has no available on-device summary model.';
     if (settings.summaryMode !== 'browser') {
       if (settings.summaryMode === 'chatpanel') status.hidden = true;
-      disposeChat = addChatPanel(section, readThread);
+      disposeChat = addChatPanel(section, readThread, saveSummary);
     }
   }
   section.addEventListener('toggle', checkAvailability);
@@ -71,7 +72,9 @@ export function addThreadSummary(tools: HTMLElement, readThread: ReadThread) {
       });
       signal.throwIfAborted();
       status.textContent = 'Reading discussion pages…';
-      const { comments, partial } = await untilAborted(readThread(), signal);
+      const data = await untilAborted(readThread(), signal);
+      const { partial } = data;
+      const comments = summaryLines(data.comments);
       signal.throwIfAborted();
       if (!comments.length) {
         status.textContent = partial ? 'Could not load comments to summarize. Try again.' : 'No comments to summarize yet.';
@@ -81,12 +84,13 @@ export function addThreadSummary(tools: HTMLElement, readThread: ReadThread) {
       status.textContent = 'Summarizing ' + count + ' on this device…';
       const result = await summarizeText(model, comments.join('\n\n'), signal);
       signal.throwIfAborted();
-      output.textContent = result;
+      renderMarkdown(output, result);
+      saveSummary(result);
       status.textContent = 'AI summary of ' + count + '.' + (partial ? ' Some discussion pages could not be included.' : '');
     } catch {
       status.textContent = signal.aborted ? 'Summary canceled.' : 'The browser could not generate this summary. Try again.';
       if (!disposed && !signal.aborted && !disposeChat && settings.summaryMode === 'auto') {
-        disposeChat = addChatPanel(section, readThread);
+        disposeChat = addChatPanel(section, readThread, saveSummary);
       }
     } finally {
       model?.destroy();
