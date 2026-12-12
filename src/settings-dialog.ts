@@ -1,5 +1,5 @@
 import { element, link } from './hn.js';
-import { type SettingKey, type Settings, normalizeSettings, choices, defaults, settings, setSettings, storageKey } from './settings.js';
+import { type SettingKey, type Settings, normalizeSettings, inboxWidthRange, choices, defaults, settings, setSettings, storageKey } from './settings.js';
 import { setupProfiles } from './profiles.js';
 import { themeStudio } from './theme-studio.js';
 
@@ -58,7 +58,15 @@ export function setupSettings(refreshPage: () => void) {
 
   const layout = group(form, 'Story layout');
   addField(layout, 'layout', 'Story list view', choices.layout);
-  addField(layout, 'inboxWidth', 'Inbox list width', choices.inboxWidth);
+  const width = element('input');
+  width.type = 'number';
+  width.min = String(inboxWidthRange.min);
+  width.max = String(inboxWidthRange.max);
+  width.required = true;
+  const widthLabel = element('label', 'Inbox list width (%)');
+  widthLabel.append(width);
+  layout.append(widthLabel);
+  fields.set('inboxWidth', width);
   addField(layout, 'inboxDensity', 'Inbox row spacing', choices.inboxDensity);
   addField(layout, 'inboxKeys', 'Enable inbox keyboard shortcuts');
   const css = element('textarea');
@@ -73,7 +81,9 @@ export function setupSettings(refreshPage: () => void) {
   const stories = group(form, 'Story links');
   addField(stories, 'favicons', 'Show website favicons beside story titles');
   addField(stories, 'faviconSize', 'Favicon size', choices.faviconSize);
+  addField(stories, 'faviconBackdrop', 'Favicon backdrop', choices.faviconBackdrop);
   addField(stories, 'faviconSource', 'Load favicons from', choices.faviconSource);
+  addField(stories, 'faviconFallback', 'Try the other provider for missing favicons');
   addField(stories, 'commentPeek', 'Preview comments on front-page links');
   addField(stories, 'peekDelay', 'Hover delay', choices.peekDelay);
   addField(stories, 'peekOrder', 'Preview thread order', choices.peekOrder);
@@ -131,7 +141,7 @@ export function setupSettings(refreshPage: () => void) {
     for (const key of ['inboxWidth', 'inboxDensity', 'inboxKeys', 'inboxCSS'] as const) {
       fields.get(key)!.disabled = fields.get('layout')!.value !== 'inbox';
     }
-    for (const key of ['faviconSize', 'faviconSource'] as const) fields.get(key)!.disabled = !(fields.get('favicons') as HTMLInputElement).checked;
+    for (const key of ['faviconSize', 'faviconSource', 'faviconFallback', 'faviconBackdrop'] as const) fields.get(key)!.disabled = !(fields.get('favicons') as HTMLInputElement).checked;
     for (const key of ['peekDelay', 'peekOrder', 'peekCount', 'peekLength', 'readerWidth', 'readerSize', 'peekAutoClose'] as const) fields.get(key)!.disabled = !(fields.get('commentPeek') as HTMLInputElement).checked;
     toolOptions.disabled = !(fields.get('discussion') as HTMLInputElement).checked;
     userOptions.disabled = !(fields.get('users') as HTMLInputElement).checked;
@@ -141,7 +151,7 @@ export function setupSettings(refreshPage: () => void) {
 
   function fill(values: Settings) {
     for (const [key, control] of fields) {
-      if (control instanceof HTMLInputElement) control.checked = Boolean(values[key]);
+      if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = Boolean(values[key]);
       else control.value = String(values[key]);
     }
     status.hidden = true;
@@ -152,7 +162,7 @@ export function setupSettings(refreshPage: () => void) {
   function readDraft() {
     const draft: Record<string, string | boolean> = {};
     for (const [key, control] of fields) {
-      draft[key] = control instanceof HTMLInputElement ? control.checked : control.value;
+      draft[key] = control instanceof HTMLInputElement && control.type === 'checkbox' ? control.checked : control.value;
     }
     return normalizeSettings({ ...draft, ...studio.read() });
   }

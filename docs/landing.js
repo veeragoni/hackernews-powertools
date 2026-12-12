@@ -1,16 +1,21 @@
-const views = {
-  inbox: ['story-inbox', 'A story list beside a full Hacker News discussion', 'Choose HN settings → Story layout → Story inbox to open discussions beside the story list.'],
-  hover: ['comment-preview', 'The hover reader showing top threads and nested replies', 'In Classic view, hover over a comment count and pick a thread to read its replies.'],
-  profiles: ['profiles', 'Profile controls for saving, importing and exporting a reading setup', 'Choose HN settings → Profiles to save a layout and share it as a JSON file.'],
-};
-const buttons = document.querySelectorAll('[data-view]');
-const preview = document.querySelector('#preview');
-for (const button of buttons) {
-  button.addEventListener('click', () => {
-    const [file, alt, caption] = views[button.dataset.view];
-    preview.src = 'screenshots/' + file + '.png';
-    preview.alt = alt;
-    document.querySelector('#caption').textContent = caption;
-    for (const item of buttons) item.setAttribute('aria-pressed', String(item === button));
-  });
+for (const gallery of document.querySelectorAll('[data-gallery]')) {
+  const choices = gallery.querySelectorAll('[data-caption]');
+  const frame = gallery.querySelector('figure a');
+  const image = frame.querySelector('img');
+  const caption = gallery.querySelector('figcaption');
+  for (const choice of choices) {
+    choice.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      frame.href = choice.href;
+      image.src = choice.href;
+      image.alt = choice.dataset.alt;
+      frame.setAttribute('aria-label', image.alt + ' — open full size');
+      caption.textContent = choice.dataset.caption;
+      for (const item of choices) {
+        if (item === choice) item.setAttribute('aria-current', 'true');
+        else item.removeAttribute('aria-current');
+      }
+    });
+  }
 }

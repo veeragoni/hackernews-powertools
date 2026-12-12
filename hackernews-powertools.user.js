@@ -1,9 +1,11 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.11.2
+// @version      1.12.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
+// @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
+// @downloadURL  https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
 // @run-at       document-start
 // @grant        GM.xmlHttpRequest
 // @connect      icons.duckduckgo.com
@@ -135,6 +137,7 @@
 
   // src/settings.ts
   var storageKey = "hn-tools-settings";
+  var inboxWidthRange = { min: 20, max: 65 };
   var defaults = {
     layout: "classic",
     inboxWidth: "34",
@@ -147,6 +150,8 @@
     touch: true,
     favicons: true,
     faviconSize: "16",
+    faviconBackdrop: "auto",
+    faviconFallback: true,
     faviconSource: "duckduckgo",
     commentPeek: true,
     peekDelay: "100",
@@ -174,10 +179,10 @@
   };
   var choices = {
     layout: [["classic", "Classic with hover reader"], ["inbox", "Story inbox"]],
-    inboxWidth: [["26", "Narrow"], ["34", "Balanced"], ["42", "Wide"]],
     inboxDensity: [["compact", "Compact"], ["comfortable", "Comfortable"]],
     theme: [["dark", "Dark"], ["light", "Light"], ["system", "Match system"]],
     accent: [["orange", "Orange"], ["blue", "Blue"]],
+    faviconBackdrop: [["auto", "Automatic contrast"], ["light", "Light"], ["dark", "Dark"], ["none", "Transparent"]],
     faviconSize: [["12", "12 px"], ["16", "16 px"], ["20", "20 px"]],
     faviconSource: [["duckduckgo", "DuckDuckGo (domain lookup)"], ["google", "Google (domain lookup)"]],
     peekDelay: [["0", "Immediate"], ["100", "100 ms"], ["250", "250 ms"], ["500", "500 ms"]],
@@ -217,6 +222,13 @@
     for (const [key, fallback] of Object.entries(defaults)) {
       result[key] = fallback;
       const value = saved?.[key];
+      if (key === "inboxWidth") {
+        const width = Number(value);
+        if (typeof value === "string" && Number.isInteger(width) && width >= inboxWidthRange.min && width <= inboxWidthRange.max) {
+          result[key] = String(width);
+        }
+        continue;
+      }
       if (key === "inboxCSS") {
         if (typeof value === "string") result[key] = value;
         continue;
@@ -417,7 +429,6 @@
   background: var(--hnt-panel);
 }
 #hnt-settings [role="status"] { margin: 0 18px 8px; }
-.hnt-story-icon { margin-inline-end: 5px; vertical-align: -0.15em; object-fit: contain; }
 
 #hnt-comment-peek {
   position: fixed;
@@ -652,10 +663,13 @@
 #hnt-settings textarea { box-sizing: border-box; width: 62%; resize: vertical; font: 12px/1.4 monospace; }
 `;
 
+  // src/favicon.css
+  var favicon_default = '.hnt-story-icon {\n  box-sizing: border-box;\n  vertical-align: -.15em;\n  margin-inline-end: 6px;\n  object-fit: contain;\n  border-radius: 3px;\n}\ncanvas.hnt-story-icon {\n  padding: 1px;\n  background: var(--hnt-icon-auto, #f6f6f2);\n  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hnt-text) 25%, transparent);\n}\n.hnt-story-icon[data-backdrop="light"] { background: #f6f6f2; }\n.hnt-story-icon[data-backdrop="dark"] { background: #202124; }\n.hnt-story-icon[data-backdrop="none"] { background: transparent; box-shadow: none; padding: 0; }\n';
+
   // src/appearance.ts
   var style = element("style");
   style.id = "hn-tools-v17-style";
-  style.textContent = base_default;
+  style.textContent = base_default + favicon_default;
   function applyAppearance() {
     const root = document.documentElement;
     if (!root) return;
@@ -1032,7 +1046,15 @@
     addField(appearance, "touch", "Larger vote and collapse targets on touch screens");
     const layout = group(form, "Story layout");
     addField(layout, "layout", "Story list view", choices.layout);
-    addField(layout, "inboxWidth", "Inbox list width", choices.inboxWidth);
+    const width = element("input");
+    width.type = "number";
+    width.min = String(inboxWidthRange.min);
+    width.max = String(inboxWidthRange.max);
+    width.required = true;
+    const widthLabel = element("label", "Inbox list width (%)");
+    widthLabel.append(width);
+    layout.append(widthLabel);
+    fields.set("inboxWidth", width);
     addField(layout, "inboxDensity", "Inbox row spacing", choices.inboxDensity);
     addField(layout, "inboxKeys", "Enable inbox keyboard shortcuts");
     const css = element("textarea");
@@ -1046,7 +1068,9 @@
     const stories = group(form, "Story links");
     addField(stories, "favicons", "Show website favicons beside story titles");
     addField(stories, "faviconSize", "Favicon size", choices.faviconSize);
+    addField(stories, "faviconBackdrop", "Favicon backdrop", choices.faviconBackdrop);
     addField(stories, "faviconSource", "Load favicons from", choices.faviconSource);
+    addField(stories, "faviconFallback", "Try the other provider for missing favicons");
     addField(stories, "commentPeek", "Preview comments on front-page links");
     addField(stories, "peekDelay", "Hover delay", choices.peekDelay);
     addField(stories, "peekOrder", "Preview thread order", choices.peekOrder);
@@ -1094,7 +1118,7 @@
       for (const key of ["inboxWidth", "inboxDensity", "inboxKeys", "inboxCSS"]) {
         fields.get(key).disabled = fields.get("layout").value !== "inbox";
       }
-      for (const key of ["faviconSize", "faviconSource"]) fields.get(key).disabled = !fields.get("favicons").checked;
+      for (const key of ["faviconSize", "faviconSource", "faviconFallback", "faviconBackdrop"]) fields.get(key).disabled = !fields.get("favicons").checked;
       for (const key of ["peekDelay", "peekOrder", "peekCount", "peekLength", "readerWidth", "readerSize", "peekAutoClose"]) fields.get(key).disabled = !fields.get("commentPeek").checked;
       toolOptions.disabled = !fields.get("discussion").checked;
       userOptions.disabled = !fields.get("users").checked;
@@ -1103,7 +1127,7 @@
     }
     function fill(values) {
       for (const [key, control] of fields) {
-        if (control instanceof HTMLInputElement) control.checked = Boolean(values[key]);
+        if (control instanceof HTMLInputElement && control.type === "checkbox") control.checked = Boolean(values[key]);
         else control.value = String(values[key]);
       }
       status.hidden = true;
@@ -1113,7 +1137,7 @@
     function readDraft() {
       const draft = {};
       for (const [key, control] of fields) {
-        draft[key] = control instanceof HTMLInputElement ? control.checked : control.value;
+        draft[key] = control instanceof HTMLInputElement && control.type === "checkbox" ? control.checked : control.value;
       }
       return normalizeSettings({ ...draft, ...studio.read() });
     }
@@ -1470,24 +1494,72 @@
     for (const { target, isIntersecting } of entries) {
       if (!isIntersecting) continue;
       visibleIcons.unobserve(target);
-      if (target instanceof HTMLCanvasElement) drawFavicon(target);
+      if (target instanceof HTMLCanvasElement) void drawFavicon(target);
     }
   }, { rootMargin: "120px" });
-  async function drawFavicon(canvas) {
-    const src = canvas.dataset.src;
-    try {
-      if (!faviconCache.has(src)) {
-        const request = GM.xmlHttpRequest({ method: "GET", url: src, anonymous: true, responseType: "blob" });
-        faviconCache.set(src, request.then((response) => {
-          if (response.status !== 200 || !response.response.size) throw new Error("Icon unavailable");
-          return createImageBitmap(response.response);
-        }));
-      }
-      const bitmap = await faviconCache.get(src);
-      if (canvas.isConnected) canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    } catch {
-      canvas.hidden = true;
+  function loadIcon(src) {
+    let bitmap = faviconCache.get(src);
+    if (!bitmap) {
+      bitmap = GM.xmlHttpRequest({ method: "GET", url: src, anonymous: true, responseType: "blob", timeout: 6e3 }).then((response) => {
+        if (response.status !== 200 || !response.response.size) throw new Error("Icon unavailable");
+        return createImageBitmap(response.response);
+      });
+      faviconCache.set(src, bitmap);
     }
+    return bitmap;
+  }
+  var linear = Array.from({ length: 256 }, (_, i) => {
+    const s = i / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  function iconBackdrop(pixels) {
+    let light = 0;
+    let coverage = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const alpha = pixels[i + 3] / 255;
+      light += alpha * (0.2126 * linear[pixels[i]] + 0.7152 * linear[pixels[i + 1]] + 0.0722 * linear[pixels[i + 2]]);
+      coverage += alpha;
+    }
+    if (!coverage) return null;
+    const luminance2 = light / coverage;
+    const paleContrast = (0.92 + 0.05) / (luminance2 + 0.05);
+    const darkContrast = (luminance2 + 0.05) / (0.015 + 0.05);
+    return paleContrast >= darkContrast ? "#f6f6f2" : "#202124";
+  }
+  async function drawFavicon(canvas) {
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    for (const src of [canvas.dataset.src, canvas.dataset.fallback]) {
+      if (!src) continue;
+      try {
+        const bitmap = await loadIcon(src);
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const backdrop = iconBackdrop(context.getImageData(0, 0, canvas.width, canvas.height).data);
+        if (!backdrop) {
+          drawInitial(canvas, canvas.dataset.hostname);
+          continue;
+        }
+        canvas.style.setProperty("--hnt-icon-auto", backdrop);
+        canvas.dataset.state = "favicon";
+        return;
+      } catch {
+      }
+    }
+    canvas.dataset.state = "initial";
+  }
+  function drawInitial(canvas, hostname) {
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    const hue = [...hostname].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 360, 0);
+    context.fillStyle = "hsl(" + hue + " 38% 33%)";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#fff";
+    context.font = "bold 24px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(hostname.replace(/^www\./, "").charAt(0).toUpperCase(), 16, 16);
+    canvas.dataset.state = "pending";
   }
   function renderFavicons() {
     for (const anchor of document.querySelectorAll("#hnmain .titleline > a[href]")) {
@@ -1498,8 +1570,12 @@
     let icon = target.querySelector(".hnt-story-icon");
     const hostname = encodeURIComponent(url.hostname);
     const local = url.origin === location.origin;
-    const src = local ? location.origin + "/y18.svg" : settings.faviconSource === "google" ? "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&size=32&url=https://" + hostname : "https://icons.duckduckgo.com/ip3/" + hostname + ".ico";
-    if (icon && (!settings.favicons || icon.dataset.src !== src)) {
+    const google = "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&size=32&url=https://" + hostname;
+    const duck = "https://icons.duckduckgo.com/ip3/" + hostname + ".ico";
+    const googleFirst = settings.faviconSource === "google";
+    const src = local ? location.origin + "/y18.svg" : googleFirst ? google : duck;
+    const fallback = !local && settings.faviconFallback ? googleFirst ? duck : google : "";
+    if (icon && (!settings.favicons || icon.dataset.src !== src || icon.dataset.fallback !== fallback)) {
       visibleIcons.unobserve(icon);
       icon.remove();
       icon = null;
@@ -1510,16 +1586,99 @@
       icon.className = "hnt-story-icon";
       icon.setAttribute("aria-hidden", "true");
       icon.dataset.src = src;
+      icon.dataset.hostname = url.hostname;
+      icon.dataset.fallback = fallback;
       icon.width = icon.height = 32;
       if (icon instanceof HTMLImageElement) {
         icon.alt = "";
         icon.src = src;
       } else {
+        drawInitial(icon, url.hostname);
         visibleIcons.observe(icon);
       }
       target.prepend(icon);
     }
+    icon.dataset.backdrop = settings.faviconBackdrop;
     icon.style.width = icon.style.height = settings.faviconSize + "px";
+  }
+
+  // src/inbox-divider.ts
+  function inboxDivider(inbox) {
+    const divider = element("div");
+    divider.className = "splitter";
+    divider.tabIndex = 0;
+    divider.setAttribute("role", "separator");
+    divider.setAttribute("aria-label", "Story list width");
+    divider.setAttribute("aria-orientation", "vertical");
+    divider.setAttribute("aria-controls", "story-list");
+    divider.setAttribute("aria-valuemin", String(inboxWidthRange.min));
+    divider.setAttribute("aria-valuemax", String(inboxWidthRange.max));
+    divider.title = "Drag to resize, or use the left and right arrow keys";
+    let width = Number(settings.inboxWidth);
+    let drag;
+    function display(value) {
+      width = Math.max(inboxWidthRange.min, Math.min(inboxWidthRange.max, Math.round(value)));
+      inbox.style.setProperty("--list-width", width + "%");
+      divider.setAttribute("aria-valuenow", String(width));
+      divider.setAttribute("aria-valuetext", width + "% of the inbox");
+    }
+    function save() {
+      const inboxWidth = String(width);
+      if (settings.inboxWidth === inboxWidth) return;
+      setSettings({ ...settings, inboxWidth });
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || "null") ?? settings;
+        localStorage.setItem(storageKey, JSON.stringify({ ...saved, inboxWidth }));
+      } catch {
+      }
+    }
+    divider.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !event.isPrimary || drag) return;
+      drag = { id: event.pointerId, startX: event.clientX, startWidth: width, pixels: inbox.clientWidth };
+      divider.setPointerCapture(event.pointerId);
+      inbox.classList.add("resizing");
+      divider.focus({ preventScroll: true });
+      event.preventDefault();
+    });
+    divider.addEventListener("pointermove", (event) => {
+      if (drag?.id === event.pointerId) display(drag.startWidth + (event.clientX - drag.startX) * 100 / drag.pixels);
+    });
+    divider.addEventListener("pointerup", (event) => {
+      if (drag?.id !== event.pointerId) return;
+      drag = void 0;
+      inbox.classList.remove("resizing");
+      save();
+    });
+    divider.addEventListener("lostpointercapture", () => {
+      if (drag) display(drag.startWidth);
+      drag = void 0;
+      inbox.classList.remove("resizing");
+    });
+    divider.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const step = event.shiftKey ? 5 : 1;
+      switch (event.key) {
+        case "ArrowLeft":
+          display(width - step);
+          break;
+        case "ArrowRight":
+          display(width + step);
+          break;
+        case "Home":
+          display(inboxWidthRange.min);
+          break;
+        case "End":
+          display(inboxWidthRange.max);
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      save();
+    });
+    return { divider, refresh() {
+      display(Number(settings.inboxWidth));
+    } };
   }
 
   // src/inbox-pager.ts
@@ -1638,7 +1797,88 @@
   }
 
   // src/inbox.css
-  var inbox_default = ':host {\n  display: block;\n  text-align: left;\n  color: var(--hnt-text);\n  font: 14px/1.45 system-ui, sans-serif;\n}\n*, *::before, *::after { box-sizing: border-box; }\n[hidden] { display: none !important; }\n.inbox {\n  display: grid;\n  grid-template-columns: minmax(230px, var(--list-width, 34%)) minmax(0, 1fr);\n  height: max(360px, calc(100dvh - 72px));\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  overflow: hidden;\n  --line: color-mix(in srgb, var(--hnt-text) 19%, transparent);\n  --accent: var(--hnt-palette-header, #ff6600);\n  --selected: color-mix(in srgb, var(--accent) 11%, var(--hnt-panel));\n}\n.story-list, .discussion { display: flex; flex-direction: column; min-width: 0; min-height: 0; }\n.story-list { background: var(--hnt-panel); border-inline-end: 1px solid var(--line); }\n.discussion { background: var(--hnt-control); }\n.list-header, .discussion-header {\n  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;\n  min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--line);\n}\n.list-header h2 { margin: 0; font: 650 19px/1.2 system-ui, sans-serif; letter-spacing: -.025em; }\n.list-header span, .story-source, .story-meta, .discussion-header {\n  color: var(--hnt-muted); font-size: 12px;\n}\n.story-rows { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }\n.story-row {\n  display: block; padding: var(--row-padding, 13px) 16px; color: inherit; text-decoration: none;\n  border-bottom: 1px solid var(--line); border-inline-start: 3px solid transparent;\n}\n.story-row:hover { background: color-mix(in srgb, var(--hnt-text) 6%, var(--hnt-panel)); }\n.story-row[aria-current="true"] { background: var(--selected); border-inline-start-color: var(--accent); }\n.story-title { display: block; font-size: 15px; line-height: 1.32; font-weight: 600; overflow-wrap: anywhere; }\n.story-source { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }\n.story-meta { display: block; margin-top: 5px; font-variant-numeric: tabular-nums; }\n.discussion-header { font-weight: 600; }\n.discussion-header a, .inbox-pager a { color: var(--hnt-focus); }\n.inbox-pager { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 12px; }\n.inbox-pager a:first-child { margin-inline-end: auto; }\n.inbox-pager span { color: var(--hnt-muted); }\n.discussion iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--hnt-control); }\n.status { margin: 12px 16px; }\n.back { display: none; cursor: pointer; color: var(--hnt-focus); font: inherit; background: none; border: 0; padding: 6px 0; }\na:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: -2px; }\n@media (max-width: 700px) {\n  .inbox { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 76px); }\n  .inbox:not(.reading) .discussion, .inbox.reading .story-list { display: none; }\n  .story-list { border: 0; }\n  .back { display: inline; }\n  .discussion-label { display: none; }\n}\n.shortcut-trigger, .shortcut-help button {\n  border: 1px solid var(--hnt-border); border-radius: 5px; padding: 4px 8px;\n  background: var(--hnt-control); color: var(--hnt-text); font: inherit; cursor: pointer;\n}\n.shortcut-trigger { margin-inline-start: auto; font-size: 12px; }\n.shortcut-help {\n  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;\n  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;\n}\n.shortcut-help::backdrop { background: #0008; }\n.shortcut-help h2 { margin: 0; font-size: 18px; }\n.shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }\n.shortcut-help dd { margin: 0; }\n.shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }\n';
+  var inbox_default = `:host {
+  display: block;
+  text-align: left;
+  color: var(--hnt-text);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.inbox {
+  display: grid;
+  grid-template-columns: var(--list-width, 34%) 10px minmax(0, 1fr);
+  height: max(360px, calc(100dvh - 72px));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  --line: color-mix(in srgb, var(--hnt-text) 19%, transparent);
+  --accent: var(--hnt-palette-header, #ff6600);
+  --selected: color-mix(in srgb, var(--accent) 11%, var(--hnt-panel));
+}
+.story-list, .discussion { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.story-list { background: var(--hnt-panel); border-inline-end: 1px solid var(--line); }
+.discussion { background: var(--hnt-control); }
+.list-header, .discussion-header {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--line);
+}
+.list-header { flex-wrap: wrap; }
+.list-header h2 { margin: 0; font: 650 19px/1.2 system-ui, sans-serif; letter-spacing: -.025em; }
+.list-header span, .story-source, .story-meta, .discussion-header {
+  color: var(--hnt-muted); font-size: 12px;
+}
+.story-rows { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.story-row {
+  display: block; padding: var(--row-padding, 13px) 16px; color: inherit; text-decoration: none;
+  border-bottom: 1px solid var(--line); border-inline-start: 3px solid transparent;
+}
+.story-row:hover { background: color-mix(in srgb, var(--hnt-text) 6%, var(--hnt-panel)); }
+.story-row[aria-current="true"] { background: var(--selected); border-inline-start-color: var(--accent); }
+.story-title { display: block; font-size: 15px; line-height: 1.32; font-weight: 600; overflow-wrap: anywhere; }
+.story-source { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.story-meta { display: block; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.discussion-header { font-weight: 600; }
+.discussion-header a, .inbox-pager a { color: var(--hnt-focus); }
+.inbox-pager { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.inbox-pager a:first-child { margin-inline-end: auto; }
+.inbox-pager span { color: var(--hnt-muted); }
+.discussion iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--hnt-control); }
+.status { margin: 12px 16px; }
+.back { display: none; cursor: pointer; color: var(--hnt-focus); font: inherit; background: none; border: 0; padding: 6px 0; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: -2px; }
+.splitter {
+  display: grid; place-items: center; cursor: col-resize; touch-action: none;
+  background: var(--hnt-panel); border-inline-end: 1px solid var(--line);
+}
+.splitter::after { content: ''; width: 3px; height: 36px; border-radius: 3px; background: var(--hnt-border); }
+.splitter:is(:hover, :focus-visible)::after, .resizing .splitter::after { background: var(--accent); }
+.splitter:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: -2px; }
+.inbox.resizing { user-select: none; cursor: col-resize; }
+.resizing iframe { pointer-events: none; }
+@media (max-width: 700px) {
+  .splitter { display: none; }
+  .inbox { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 76px); }
+  .inbox:not(.reading) .discussion, .inbox.reading .story-list { display: none; }
+  .story-list { border: 0; }
+  .back { display: inline; }
+  .discussion-label { display: none; }
+}
+.shortcut-trigger, .shortcut-help button {
+  border: 1px solid var(--hnt-border); border-radius: 5px; padding: 4px 8px;
+  background: var(--hnt-control); color: var(--hnt-text); font: inherit; cursor: pointer;
+}
+.shortcut-trigger { margin-inline-start: auto; font-size: 12px; }
+.shortcut-help {
+  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;
+  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;
+}
+.shortcut-help::backdrop { background: #0008; }
+.shortcut-help h2 { margin: 0; font-size: 18px; }
+.shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }
+.shortcut-help dd { margin: 0; }
+.shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }
+`;
 
   // src/inbox.ts
   var listings = /* @__PURE__ */ new Set(["/", "/news", "/newest", "/best", "/ask", "/show", "/front", "/jobs", "/shownew"]);
@@ -1656,11 +1896,12 @@
     host.id = "hnt-inbox";
     const shadow = host.attachShadow({ mode: "open" });
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(inbox_default);
+    sheet.replaceSync(inbox_default + favicon_default);
     const custom = new CSSStyleSheet();
     shadow.adoptedStyleSheets = [sheet, custom];
     const inbox = labeled("div", "inbox");
     const list = labeled("nav", "story-list");
+    list.id = "story-list";
     list.setAttribute("aria-label", "Story inbox");
     const heading = labeled("header", "list-header");
     const storyRows = labeled("div", "story-rows");
@@ -1676,7 +1917,8 @@
     const status = labeled("p", "status");
     status.setAttribute("role", "status");
     pane.append(toolbar, status);
-    inbox.append(list, pane);
+    const splitter = inboxDivider(inbox);
+    inbox.append(list, splitter.divider, pane);
     shadow.append(inbox);
     const stories = rows.flatMap((row) => {
       const title = row.querySelector(".titleline > a[href]");
@@ -1687,9 +1929,10 @@
       const source = labeled("span", "story-source", title.hostname.replace(/^www\./, ""));
       const counts = [...meta?.querySelectorAll("a") || []].find((a) => /comments?$|^discuss$/i.test(a.textContent.trim()));
       const detail = [meta?.querySelector(".score"), counts, meta?.querySelector(".age")].filter(Boolean).map((node) => node.textContent.trim()).join(" · ");
-      anchor.append(source, labeled("span", "story-title", title.textContent.trim()), labeled("span", "story-meta", detail));
+      const headline = labeled("span", "story-title", title.textContent.trim());
+      anchor.append(source, headline, labeled("span", "story-meta", detail));
       storyRows.append(anchor);
-      return [{ anchor, source, url: new URL(title.href), title: title.textContent.trim() }];
+      return [{ anchor, headline, url: new URL(title.href), title: title.textContent.trim() }];
     });
     if (!stories.length) return;
     heading.append(element("h2", "Story inbox"), element("span", stories.length + " stories"));
@@ -1785,9 +2028,9 @@
         inbox.classList.remove("reading");
       }
       custom.replaceSync(settings.inboxCSS);
-      host.style.setProperty("--list-width", settings.inboxWidth + "%");
+      splitter.refresh();
       host.style.setProperty("--row-padding", settings.inboxDensity === "compact" ? "7px" : "13px");
-      for (const story of stories) updateFavicon(story.source, story.url);
+      for (const story of stories) updateFavicon(story.headline, story.url);
       if (!narrow.matches && !frame) select(stories.find((story) => active === story.anchor) || stories[0]);
     };
   }

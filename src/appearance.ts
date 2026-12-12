@@ -2,10 +2,11 @@ import { element } from './hn.js';
 import { systemTheme, setPalette } from './palette.js';
 import { settings } from './settings.js';
 import css from './base.css';
+import faviconCSS from './favicon.css';
 
 const style = element('style');
 style.id = 'hn-tools-v17-style';
-style.textContent = css;
+style.textContent = css + faviconCSS;
 
 export function applyAppearance() {
   const root = document.documentElement;

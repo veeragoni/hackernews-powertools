@@ -176,7 +176,6 @@
   background: var(--hnt-panel);
 }
 #hnt-settings [role="status"] { margin: 0 18px 8px; }
-.hnt-story-icon { margin-inline-end: 5px; vertical-align: -0.15em; object-fit: contain; }
 
 #hnt-comment-peek {
   position: fixed;

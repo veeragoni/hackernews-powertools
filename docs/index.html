@@ -3,40 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Turn the Hacker News front page into a story inbox, peek into comment threads, and share your own reading setup.">
-  <meta name="theme-color" content="#f7f5ee">
+  <meta name="description" content="Customize Hacker News with a resizable story inbox, ranked hover previews, dark themes, shared links and portable profiles.">
+  <meta name="theme-color" content="#171816">
   <title>Hacker News Power Tools</title>
   <link rel="stylesheet" href="landing.css">
 </head>
 <body>
   <header class="masthead">
     <a class="brand" href="./"><span class="mark" aria-hidden="true">Y</span> Hacker News Power Tools</a>
-    <a href="https://github.com/veeragoni/hackernews-powertools">GitHub ↗</a>
+    <nav aria-label="Site navigation"><a href="#settings">Settings</a><a href="#themes">Themes</a><a href="#views">Split views</a><a href="#tools">Discussion tools</a><a href="https://github.com/veeragoni/hackernews-powertools">GitHub ↗</a></nav>
   </header>
   <main>
     <section class="intro" aria-labelledby="title">
-      <div>
-        <h1 id="title">Hacker News,<br><em>in two panes.</em></h1>
-        <p>Pick a story on the left. Read its full discussion on the right. Prefer the classic front page? Hover over a comment count to peek inside.</p>
+      <div class="pitch">
+        <h1 id="title">Hacker News <em>Power Tools</em></h1>
+        <p>Read the front page like an inbox. Follow the replies that go deepest. Collect the links people share, and save the whole setup as your own.</p>
+        <a class="primary" href="https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js">Install in Tampermonkey <span aria-hidden="true">↗</span></a>
+        <small>Enable <a href="https://www.tampermonkey.net/">Tampermonkey</a>, confirm the install, then reload <a href="https://news.ycombinator.com/">Hacker News</a>.</small>
       </div>
-      <div class="install">
-        <a class="primary" href="https://raw.githubusercontent.com/veeragoni/hackernews-powertools/main/hackernews-powertools.user.js">Install in Tampermonkey <span aria-hidden="true">↗</span></a>
-        <p>Enable <a href="https://www.tampermonkey.net/">Tampermonkey</a> first. Select <strong>Install</strong> when prompted, then reload <a href="https://news.ycombinator.com/">Hacker News</a>.</p>
+      <figure class="hero-shot"><a class="shot " href="screenshots/story-inbox.png" target="_blank" rel="noopener" aria-label="Story inbox with a resizable story list and native HN discussion — open full size"><img src="screenshots/story-inbox.png" loading="lazy" alt="Story inbox with a resizable story list and native HN discussion"></a></figure>
+    </section>
+    <section class="feature" id="settings">
+      <div class="section-title"><h2>Your settings</h2><p>Open <strong>HN settings</strong> in the navigation bar. Choose a panel below to see its controls.</p></div>
+      <div class="gallery" data-gallery>
+        <div class="choices" role="group" aria-label="Explore settings screenshots"><a class="choice" href="screenshots/story-layout.png" data-caption="Choose Classic or Story inbox, set the divider width, adjust row spacing, enable keyboard shortcuts, or add your own CSS." data-alt="Story layout screenshot" aria-current="true">Story layout</a>
+<a class="choice" href="screenshots/story-settings.png" data-caption="Set the favicon size, provider, fallback and contrast. Choose the hover delay, thread order, comment length, reader size and dismissal behavior." data-alt="Favicons &amp; previews screenshot">Favicons &amp; previews</a>
+<a class="choice" href="screenshots/appearance.png" data-caption="Choose a light, dark, or system theme. Enable Focus Reading or enlarge vote and collapse targets on touch screens." data-alt="Appearance &amp; reading screenshot">Appearance &amp; reading</a>
+<a class="choice" href="screenshots/theme-studio.png" data-caption="Edit individual colors, preview contrast, auto-match colors, and save a named palette." data-alt="Theme Studio screenshot">Theme Studio</a>
+<a class="choice" href="screenshots/authors.png" data-caption="Highlight the original poster and choose how green usernames appear." data-alt="Authors screenshot">Authors</a>
+<a class="choice" href="screenshots/discussion-settings.png" data-caption="Choose participant counts, shared links, rankings, and timeline defaults. Set their order and how many entries to show." data-alt="Discussion options screenshot">Discussion options</a>
+<a class="choice" href="screenshots/profiles.png" data-caption="Save a setup by name, switch profiles, or export and import a JSON file with your layout, CSS, palette and reading preferences." data-alt="Profiles screenshot">Profiles</a></div>
+        <figure><a class="shot " href="screenshots/story-layout.png" target="_blank" rel="noopener" aria-label="Story layout screenshot — open full size"><img src="screenshots/story-layout.png" loading="lazy" alt="Story layout screenshot"></a><figcaption aria-live="polite">Choose Classic or Story inbox, set the divider width, adjust row spacing, enable keyboard shortcuts, or add your own CSS.</figcaption></figure>
       </div>
     </section>
-    <section class="showcase" aria-label="Feature screenshots">
-      <div class="switcher" aria-label="Choose a screenshot" role="group">
-        <button type="button" aria-pressed="true" data-view="inbox">Story inbox</button>
-        <button type="button" aria-pressed="false" data-view="hover">Hover reader</button>
-        <button type="button" aria-pressed="false" data-view="profiles">Profiles</button>
+    <section class="feature themes" id="themes">
+      <div class="section-title"><h2>Dark theme</h2><p>Compare the same front page in three palettes. Set your preference in <strong>Appearance and reading</strong>, or edit the colors in <strong>Theme Studio</strong>.</p></div>
+      <div class="gallery" data-gallery>
+        <div class="choices" role="group" aria-label="Compare theme screenshots"><a class="choice" href="screenshots/dark-front-page.png" data-caption="The default dark appearance on the HN front page. Favicons choose a backing that contrasts with the logo." data-alt="Warm dark screenshot" aria-current="true">Warm dark</a>
+<a class="choice" href="screenshots/midnight-front-page.png" data-caption="A dark-blue surface and cool header from the Midnight Blue preset in Theme Studio." data-alt="Midnight Blue screenshot">Midnight Blue</a>
+<a class="choice" href="screenshots/light-front-page.png" data-caption="The light appearance on the same story list. Match system can follow your device preference." data-alt="Light screenshot">Light</a></div>
+        <figure><a class="shot " href="screenshots/dark-front-page.png" target="_blank" rel="noopener" aria-label="Warm dark screenshot — open full size"><img src="screenshots/dark-front-page.png" loading="lazy" alt="Warm dark screenshot"></a><figcaption aria-live="polite">The default dark appearance on the HN front page. Favicons choose a backing that contrasts with the logo.</figcaption></figure>
       </div>
-      <figure>
-        <figcaption id="caption" aria-live="polite">Choose <strong>HN settings → Story layout → Story inbox</strong> to open discussions beside the story list.</figcaption>
-        <div class="image-well"><img id="preview" src="screenshots/story-inbox.png" width="1440" height="920" alt="A Hacker News story list on the left and its selected discussion with nested comments on the right"></div>
-      </figure>
+    </section>
+    <section class="feature" id="views">
+      <div class="section-title"><h2>Two split-screen views</h2><p>Click any screenshot to open it at full size.</p></div>
+      <div class="pair">
+        <article><h3>Story inbox</h3><p>Select a story on the left and read the native HN discussion on the right. Drag the divider, use J/K to move, or press H to return home.</p><a class="shot " href="screenshots/story-inbox.png" target="_blank" rel="noopener" aria-label="Inbox showing the divider, story icons, and selected discussion — open full size"><img src="screenshots/story-inbox.png" loading="lazy" alt="Inbox showing the divider, story icons, and selected discussion"></a></article>
+        <article><h3>Hover reader</h3><p>Hover over a comment count on the classic list. Pick a thread on the left and read its nested replies on the right. The most-replied-to thread opens first.</p><a class="shot " href="screenshots/comment-preview.png" target="_blank" rel="noopener" aria-label="Hover reader with reply counts and an expanded reply tree — open full size"><img src="screenshots/comment-preview.png" loading="lazy" alt="Hover reader with reply counts and an expanded reply tree"></a></article>
+      </div>
+    </section>
+    <section class="feature" id="tools">
+      <div class="section-title"><h2>Inside a discussion</h2><p>Expand <strong>Hacker News tools</strong> on a discussion page. These screenshots show the panels open.</p></div>
+      <div class="pair">
+        <article><h3>Shared links</h3><p>See URLs mentioned in comments, how many comments mention each one, and a link back to a mention.</p><a class="shot " href="screenshots/shared-links.png" target="_blank" rel="noopener" aria-label="Expanded Shared links list with URLs, comment counts and mention links — open full size"><img src="screenshots/shared-links.png" loading="lazy" alt="Expanded Shared links list with URLs, comment counts and mention links"></a></article>
+        <article><h3>Discussion tools</h3><p>Browse commenter and thread rankings. Expand a participant to read their posts, or jump to the original thread.</p><a class="shot " href="screenshots/discussion-tools.png" target="_blank" rel="noopener" aria-label="Expanded Discussion tools panel showing commenter and thread rankings — open full size"><img src="screenshots/discussion-tools.png" loading="lazy" alt="Expanded Discussion tools panel showing commenter and thread rankings"></a></article>
+      </div>
+      <details class="timeline" open><summary>Comment timeline</summary><p>Read comments in chronological order, switch the sort direction, or open the original comment.</p><a class="shot " href="screenshots/timeline.png" target="_blank" rel="noopener" aria-label="Expanded comment timeline showing comments and the sort control — open full size"><img src="screenshots/timeline.png" loading="lazy" alt="Expanded comment timeline showing comments and the sort control"></a></details>
     </section>
   </main>
-  <footer><a href="https://github.com/veeragoni/hackernews-powertools#readme">Installation and settings guide ↗</a></footer>
+  <footer><a href="https://github.com/veeragoni/hackernews-powertools#readme">Installation and settings guide ↗</a><a href="https://github.com/veeragoni/hackernews-powertools">Contribute on GitHub ↗</a></footer>
   <script src="landing.js"></script>
 </body>
 </html>

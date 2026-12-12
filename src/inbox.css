@@ -8,7 +8,7 @@
 [hidden] { display: none !important; }
 .inbox {
   display: grid;
-  grid-template-columns: minmax(230px, var(--list-width, 34%)) minmax(0, 1fr);
+  grid-template-columns: var(--list-width, 34%) 10px minmax(0, 1fr);
   height: max(360px, calc(100dvh - 72px));
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -24,6 +24,7 @@
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--line);
 }
+.list-header { flex-wrap: wrap; }
 .list-header h2 { margin: 0; font: 650 19px/1.2 system-ui, sans-serif; letter-spacing: -.025em; }
 .list-header span, .story-source, .story-meta, .discussion-header {
   color: var(--hnt-muted); font-size: 12px;
@@ -40,14 +41,24 @@
 .story-meta { display: block; margin-top: 5px; font-variant-numeric: tabular-nums; }
 .discussion-header { font-weight: 600; }
 .discussion-header a, .inbox-pager a { color: var(--hnt-focus); }
-.inbox-pager { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.inbox-pager { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--line); font-size: 12px; }
 .inbox-pager a:first-child { margin-inline-end: auto; }
 .inbox-pager span { color: var(--hnt-muted); }
 .discussion iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--hnt-control); }
 .status { margin: 12px 16px; }
 .back { display: none; cursor: pointer; color: var(--hnt-focus); font: inherit; background: none; border: 0; padding: 6px 0; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: -2px; }
+.splitter {
+  display: grid; place-items: center; cursor: col-resize; touch-action: none;
+  background: var(--hnt-panel); border-inline-end: 1px solid var(--line);
+}
+.splitter::after { content: ''; width: 3px; height: 36px; border-radius: 3px; background: var(--hnt-border); }
+.splitter:is(:hover, :focus-visible)::after, .resizing .splitter::after { background: var(--accent); }
+.splitter:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: -2px; }
+.inbox.resizing { user-select: none; cursor: col-resize; }
+.resizing iframe { pointer-events: none; }
 @media (max-width: 700px) {
+  .splitter { display: none; }
   .inbox { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 76px); }
   .inbox:not(.reading) .discussion, .inbox.reading .story-list { display: none; }
   .story-list { border: 0; }

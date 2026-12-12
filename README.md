@@ -2,7 +2,7 @@
 
 Read the front page as a two-pane story inbox, or keep the classic list and hover over a comment count to read its thread. Choose your colors, adjust the layout, and share your setup as a profile.
 
-[Visit the landing page](https://veeragoni.github.io/hackernews-powertools/) · [Install in Tampermonkey](https://raw.githubusercontent.com/veeragoni/hackernews-powertools/main/hackernews-powertools.user.js)
+[Visit the landing page](https://veeragoni.github.io/hackernews-powertools/) · [Install in Tampermonkey](https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js)
 
 ![A Hacker News story inbox with a list on the left and the selected discussion on the right](docs/screenshots/story-inbox.png)
 
@@ -22,7 +22,7 @@ Open **HN settings → Story layout**, select **Story inbox**, and save. Click a
 
 Press **J** or **K** to select the next or previous story. With a story focused, **↓ / ↑** also move through the list. Press **Enter** to focus the discussion and scroll it with your usual reading keys. **Esc** returns focus to the selected story. Use **[** and **]** for previous and next story pages. Press **H** from either pane to return directly to the front page. The list footer also keeps **Home** and the available page links in reach. Press **?** or click **Shortcuts** for the key list. Shortcuts pause while you type a comment. You can turn them off under **HN settings → Story layout** and save that preference in a profile.
 
-Choose a list width and row spacing in **Story layout**. Theme Studio palettes apply to both panes. **Custom inbox CSS** styles the inbox shell, including `.story-list`, `.story-row`, `.story-source`, `.story-title`, `.story-meta`, and `.discussion-header`. For example:
+Drag the divider to resize the story list from 20% to 65% of the inbox. You can also focus the divider with **Tab** and use **← / →** for 1% steps or **Shift + ← / →** for 5% steps. The width is saved when you release the divider. Set an exact percentage or change row spacing in **Story layout**. Theme Studio palettes apply to both panes. **Custom inbox CSS** styles the inbox shell, including `.story-list`, `.story-row`, `.story-source`, `.story-title`, `.story-meta`, and `.discussion-header`. For example:
 
 ```css
 .story-title { font-family: Georgia, serif; font-size: 17px; }
@@ -58,7 +58,7 @@ Open **HN settings → Story links**. You can turn off either feature, adjust th
 
 ![Story links settings for website favicons and comment previews](docs/screenshots/story-settings.png)
 
-Favicons default to 16 px. As a story approaches the viewport, the script sends its hostname to DuckDuckGo or Google to look up the icon. Stories on HN use HN’s own icon. Comment previews load directly from Hacker News.
+Favicons default to 16 px. As a story approaches the viewport, the script sends its hostname to the selected provider (DuckDuckGo or Google). By default, if that provider cannot supply an icon, the script tries the other one. You can disable this fallback in **Story links**. Icons appear beside story titles in both views. Automatic contrast selects a light or dark backing from the logo’s visible pixels. **Favicon backdrop** also lets you choose a fixed color or transparency. A hostname initial fills the tile while loading or if both lookups fail. Stories on HN use HN’s own icon. Comment previews load directly from Hacker News.
 
 ## Appearance and discussion tools
 

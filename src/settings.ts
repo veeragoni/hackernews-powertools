@@ -2,6 +2,8 @@ import { type Palette, type Palettes, validPalette, readPalettes } from './palet
 
 export const storageKey = 'hn-tools-settings';
 
+export const inboxWidthRange = { min: 20, max: 65 };
+
 export const defaults = {
   layout: 'classic',
   inboxWidth: '34',
@@ -14,6 +16,8 @@ export const defaults = {
   touch: true,
   favicons: true,
   faviconSize: '16',
+  faviconBackdrop: 'auto',
+  faviconFallback: true,
   faviconSource: 'duckduckgo',
   commentPeek: true,
   peekDelay: '100',
@@ -49,10 +53,10 @@ export type Settings = typeof defaults & {
 
 export const choices: Record<string, [string, string][]> = {
   layout: [['classic', 'Classic with hover reader'], ['inbox', 'Story inbox']],
-  inboxWidth: [['26', 'Narrow'], ['34', 'Balanced'], ['42', 'Wide']],
   inboxDensity: [['compact', 'Compact'], ['comfortable', 'Comfortable']],
   theme: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']],
   accent: [['orange', 'Orange'], ['blue', 'Blue']],
+  faviconBackdrop: [['auto', 'Automatic contrast'], ['light', 'Light'], ['dark', 'Dark'], ['none', 'Transparent']],
   faviconSize: [['12', '12 px'], ['16', '16 px'], ['20', '20 px']],
   faviconSource: [['duckduckgo', 'DuckDuckGo (domain lookup)'], ['google', 'Google (domain lookup)']],
   peekDelay: [['0', 'Immediate'], ['100', '100 ms'], ['250', '250 ms'], ['500', '500 ms']],
@@ -96,6 +100,13 @@ export function normalizeSettings(saved?: Partial<Settings> | null): Settings {
   for (const [key, fallback] of Object.entries(defaults)) {
     result[key] = fallback;
     const value = saved?.[key as SettingKey];
+    if (key === 'inboxWidth') {
+      const width = Number(value);
+      if (typeof value === 'string' && Number.isInteger(width) && width >= inboxWidthRange.min && width <= inboxWidthRange.max) {
+        result[key] = String(width);
+      }
+      continue;
+    }
     if (key === 'inboxCSS') {
       if (typeof value === 'string') result[key] = value;
       continue;

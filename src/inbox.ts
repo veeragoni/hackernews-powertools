@@ -1,9 +1,11 @@
 import { element, link } from './hn.js';
 import { updateFavicon } from './favicons.js';
 import { settings } from './settings.js';
+import { inboxDivider } from './inbox-divider.js';
 import { inboxPager } from './inbox-pager.js';
 import { setupInboxShortcuts } from './inbox-shortcuts.js';
 import inboxCSS from './inbox.css';
+import faviconCSS from './favicon.css';
 
 const listings = new Set(['/', '/news', '/newest', '/best', '/ask', '/show', '/front', '/jobs', '/shownew']);
 
@@ -23,12 +25,13 @@ export function setupInbox() {
   host.id = 'hnt-inbox';
   const shadow = host.attachShadow({ mode: 'open' });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(inboxCSS);
+  sheet.replaceSync(inboxCSS + faviconCSS);
   const custom = new CSSStyleSheet();
   shadow.adoptedStyleSheets = [sheet, custom];
 
   const inbox = labeled('div', 'inbox');
   const list = labeled('nav', 'story-list');
+  list.id = 'story-list';
   list.setAttribute('aria-label', 'Story inbox');
   const heading = labeled('header', 'list-header');
   const storyRows = labeled('div', 'story-rows');
@@ -45,7 +48,8 @@ export function setupInbox() {
   const status = labeled('p', 'status');
   status.setAttribute('role', 'status');
   pane.append(toolbar, status);
-  inbox.append(list, pane);
+  const splitter = inboxDivider(inbox);
+  inbox.append(list, splitter.divider, pane);
   shadow.append(inbox);
 
   const stories = rows.flatMap(row => {
@@ -58,9 +62,10 @@ export function setupInbox() {
     const counts = [...(meta?.querySelectorAll('a') || [])].find(a => /comments?$|^discuss$/i.test(a.textContent.trim()));
     const detail = [meta?.querySelector('.score'), counts, meta?.querySelector('.age')]
       .filter(Boolean).map(node => node!.textContent.trim()).join(' · ');
-    anchor.append(source, labeled('span', 'story-title', title.textContent.trim()), labeled('span', 'story-meta', detail));
+    const headline = labeled('span', 'story-title', title.textContent.trim());
+    anchor.append(source, headline, labeled('span', 'story-meta', detail));
     storyRows.append(anchor);
-    return [{ anchor, source, url: new URL(title.href), title: title.textContent.trim() }];
+    return [{ anchor, headline, url: new URL(title.href), title: title.textContent.trim() }];
   });
   if (!stories.length) return;
   heading.append(element('h2', 'Story inbox'), element('span', stories.length + ' stories'));
@@ -162,9 +167,9 @@ export function setupInbox() {
       inbox.classList.remove('reading');
     }
     custom.replaceSync(settings.inboxCSS);
-    host.style.setProperty('--list-width', settings.inboxWidth + '%');
+    splitter.refresh();
     host.style.setProperty('--row-padding', settings.inboxDensity === 'compact' ? '7px' : '13px');
-    for (const story of stories) updateFavicon(story.source, story.url);
+    for (const story of stories) updateFavicon(story.headline, story.url);
     if (!narrow.matches && !frame) select(stories.find(story => active === story.anchor) || stories[0]);
   };
 }

@@ -1,0 +1,15 @@
+.hnt-story-icon {
+  box-sizing: border-box;
+  vertical-align: -.15em;
+  margin-inline-end: 6px;
+  object-fit: contain;
+  border-radius: 3px;
+}
+canvas.hnt-story-icon {
+  padding: 1px;
+  background: var(--hnt-icon-auto, #f6f6f2);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hnt-text) 25%, transparent);
+}
+.hnt-story-icon[data-backdrop="light"] { background: #f6f6f2; }
+.hnt-story-icon[data-backdrop="dark"] { background: #202124; }
+.hnt-story-icon[data-backdrop="none"] { background: transparent; box-shadow: none; padding: 0; }
