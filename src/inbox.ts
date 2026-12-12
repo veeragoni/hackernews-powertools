@@ -70,6 +70,7 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
   let frame: HTMLIFrameElement | undefined;
   function returnToList() {
     inbox.classList.remove('reading');
+    inbox.classList.add('list-only');
     (active || stories[0].anchor).focus();
   }
 
@@ -92,6 +93,7 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
   toolbar.insertBefore(shortcuts.discussionControls, standalone);
 
   function select(story: typeof stories[number], focusReader = false) {
+    inbox.classList.remove('list-only');
     inbox.classList.add('reading');
     if (active === story.anchor && frame) {
       if (focusReader) frame.focus();

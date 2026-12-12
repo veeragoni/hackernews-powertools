@@ -18,7 +18,7 @@ export function setupClassicShortcuts({ rows, table, paging }: StoryListing, pee
     ['H', 'Return to the front page'],
     ['?', 'Show keyboard shortcuts'],
   ];
-  if (peek) bindings.splice(4, 0, ['P', 'Preview comments when available. Esc closes the preview.']);
+  if (peek) bindings.splice(4, 0, ['P', 'Preview comments when available'], ['Esc', 'Close the comment preview']);
   const { trigger, help } = shortcutHelp('Classic', bindings);
   trigger.id = 'hnt-classic-shortcuts';
   document.querySelector('#hnmain .pagetop')?.append(trigger);

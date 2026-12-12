@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.14.0
+// @version      1.14.1
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -483,7 +483,8 @@
   border-radius: 5px;
   padding: 5px 9px;
 }
-#hnt-comment-peek header button { font-size: 20px; line-height: 1; }
+#hnt-comment-peek header button { font-size: 13px; line-height: 1.4; white-space: nowrap; }
+#hnt-comment-peek header kbd { color: var(--hnt-muted); }
 #hnt-comment-peek .hnt-reader-layout {
   display: grid; flex: 1; min-height: 0;
   grid-template-columns: minmax(160px, 27%) minmax(0, 1fr);
@@ -1748,10 +1749,12 @@
   }
 
   // src/shortcuts.ts
-  function shortcutTarget(event) {
+  function shortcutTarget(event, allowReplyEscape = false) {
     if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey && event.key !== "?") return;
     const target = event.composedPath()[0];
-    if (!target.closest || target.ownerDocument.querySelector("dialog[open]") || target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) return;
+    if (!target.closest || target.ownerDocument.querySelector("dialog[open]")) return;
+    if (allowReplyEscape && event.key === "Escape" && target.closest('form[action="comment"]')) return target;
+    if (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) return;
     return target;
   }
   function discussionShortcutControls(trigger) {
@@ -1831,7 +1834,7 @@
       ["H", "Return to the front page"],
       ["?", "Show keyboard shortcuts"]
     ];
-    if (peek2) bindings.splice(4, 0, ["P", "Preview comments when available. Esc closes the preview."]);
+    if (peek2) bindings.splice(4, 0, ["P", "Preview comments when available"], ["Esc", "Close the comment preview"]);
     const { trigger, help } = shortcutHelp("Classic", bindings);
     trigger.id = "hnt-classic-shortcuts";
     document.querySelector("#hnmain .pagetop")?.append(trigger);
@@ -1960,7 +1963,7 @@
       ["↓ / ↑", "Next / previous story in the list"],
       ["Enter", "Focus the selected discussion"],
       ...commentBindings,
-      ["Esc", "Return to the story list"],
+      ["Esc", "Close the discussion pane and return to the story list"],
       ["[ / ]", "Previous / next story page"],
       ["H", "Return to the front page"],
       ["?", "Show keyboard shortcuts"]
@@ -1970,7 +1973,7 @@
     const discussionControls = discussionShortcutControls(shortcutTrigger(help));
     function handle(event) {
       if (!host.isConnected || !settings.inboxKeys || help.open) return;
-      const target = shortcutTarget(event);
+      const target = shortcutTarget(event, event.currentTarget !== document);
       if (!target) return;
       const doc = target.ownerDocument;
       const inFrame = doc !== document;
@@ -1988,7 +1991,7 @@
         if (!event.repeat) actions.page(key === "h" ? "home" : key === "[" ? "previous" : "next");
       } else if (key === "enter" && !inFrame && (row || target === doc.body)) {
         actions.read(row);
-      } else if (key === "escape" && (inFrame || root.contains(target))) {
+      } else if (key === "escape" && (inFrame || root.contains(target) || target === doc.body)) {
         actions.returnToList();
       } else {
         return;
@@ -2033,6 +2036,8 @@
 .story-list, .discussion { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .story-list { background: var(--hnt-panel); border-inline-end: 1px solid var(--line); }
 .discussion { background: var(--hnt-control); }
+.inbox.list-only { grid-template-columns: minmax(0, 1fr); }
+.inbox.list-only :is(.discussion, .splitter) { display: none; }
 .list-header, .discussion-header {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--line);
@@ -2142,6 +2147,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     let frame;
     function returnToList() {
       inbox.classList.remove("reading");
+      inbox.classList.add("list-only");
       (active || stories[0].anchor).focus();
     }
     const shortcuts = setupInboxShortcuts(host, shadow, {
@@ -2162,6 +2168,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     heading.insertBefore(shortcuts.trigger, heading.lastChild);
     toolbar.insertBefore(shortcuts.discussionControls, standalone);
     function select(story, focusReader = false) {
+      inbox.classList.remove("list-only");
       inbox.classList.add("reading");
       if (active === story.anchor && frame) {
         if (focusReader) frame.focus();
@@ -2285,8 +2292,11 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     panel.setAttribute("aria-labelledby", title.id);
     const header = element("header");
     const fullThread = element("a", "Open discussion");
-    const dismiss = element("button", "×");
+    const dismiss = element("button", "Close");
+    const escapeHint = element("kbd", "Esc");
+    dismiss.append(" ", escapeHint);
     dismiss.setAttribute("aria-label", "Close preview");
+    dismiss.setAttribute("aria-keyshortcuts", "Escape");
     dismiss.addEventListener("click", dismissReader);
     header.append(title, fullThread, dismiss);
     const layout = element("div");

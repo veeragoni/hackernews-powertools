@@ -20,6 +20,8 @@
 .story-list, .discussion { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .story-list { background: var(--hnt-panel); border-inline-end: 1px solid var(--line); }
 .discussion { background: var(--hnt-control); }
+.inbox.list-only { grid-template-columns: minmax(0, 1fr); }
+.inbox.list-only :is(.discussion, .splitter) { display: none; }
 .list-header, .discussion-header {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--line);

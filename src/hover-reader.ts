@@ -61,8 +61,11 @@ export function setupCommentPeek() {
   panel.setAttribute('aria-labelledby', title.id);
   const header = element('header');
   const fullThread = element('a', 'Open discussion');
-  const dismiss = element('button', '×');
+  const dismiss = element('button', 'Close');
+  const escapeHint = element('kbd', 'Esc');
+  dismiss.append(' ', escapeHint);
   dismiss.setAttribute('aria-label', 'Close preview');
+  dismiss.setAttribute('aria-keyshortcuts', 'Escape');
   dismiss.addEventListener('click', dismissReader);
   header.append(title, fullThread, dismiss);
   const layout = element('div');

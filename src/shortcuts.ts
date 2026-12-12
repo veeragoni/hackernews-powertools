@@ -2,12 +2,13 @@ import { element, link } from './hn.js';
 import { settings } from './settings.js';
 import { commentBindings, navigateComment } from './comment-shortcuts.js';
 
-export function shortcutTarget(event: KeyboardEvent) {
+export function shortcutTarget(event: KeyboardEvent, allowReplyEscape = false) {
   if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey ||
       event.altKey || (event.shiftKey && event.key !== '?')) return;
   const target = event.composedPath()[0] as HTMLElement;
-  if (!target.closest || target.ownerDocument.querySelector('dialog[open]') ||
-      target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) return;
+  if (!target.closest || target.ownerDocument.querySelector('dialog[open]')) return;
+  if (allowReplyEscape && event.key === 'Escape' && target.closest('form[action="comment"]')) return target;
+  if (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) return;
   return target;
 }
 

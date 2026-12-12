@@ -26,7 +26,7 @@ Use **[ / ]** for the previous or next story page and **H** to return to the fro
 
 Open **HN settings → Story layout**, select **Story inbox**, and save. Click a story to load its native HN discussion alongside the list. HN’s comment navigation, collapse links, reply controls, and Power Tools discussion panel work in the reading pane. **Open in new tab** opens the current discussion separately. On a narrow screen, select a story to read it and use **← Stories** to return.
 
-Press **J** or **K** to select the next or previous story. With a story focused, **↓ / ↑** also move through the list. Press **Enter** to focus the discussion and scroll it with your usual reading keys. **Esc** returns focus to the selected story. Use **[** and **]** for previous and next story pages. Press **H** from either pane to return directly to the front page. The reading pane also shows **H to go home** and **Shortcuts**, including on narrow screens. The list footer keeps **Home** and the available page links in reach. Press **?** or click **Shortcuts** for the key list. Shortcuts pause while you type a comment. You can turn them off under **HN settings → Story layout** and save that preference in a profile.
+Press **J** or **K** to select the next or previous story. With a story focused, **↓ / ↑** also move through the list. Press **Enter** to focus the discussion and scroll it with your usual reading keys. **Esc** closes the reading pane and returns focus to the selected story. Press **Enter** to reopen it at the same place. Use **[** and **]** for previous and next story pages. Press **H** from either pane to return directly to the front page. The reading pane also shows **H to go home** and **Shortcuts**, including on narrow screens. The list footer keeps **Home** and the available page links in reach. Press **?** or click **Shortcuts** for the key list. While typing a comment, **Esc** hides the pane and keeps your draft. You can turn them off under **HN settings → Story layout** and save that preference in a profile.
 
 Drag the divider to resize the story list from 20% to 65% of the inbox. You can also focus the divider with **Tab** and use **← / →** for 1% steps or **Shift + ← / →** for 5% steps. The width is saved when you release the divider. Set an exact percentage or change row spacing in **Story layout**. Theme Studio palettes apply to both panes. **Custom inbox CSS** styles the inbox shell, including `.story-list`, `.story-row`, `.story-source`, `.story-title`, `.story-meta`, and `.discussion-header`. For example:
 
@@ -43,7 +43,7 @@ Hover over a comment count or **discuss**, or tab to that link. After 100 ms the
 
 Use **More threads** to reveal additional threads. If HN paginates a long discussion, **Load next page** brings the next comments into the same reader. Reopening a discussion within one minute reuses the loaded page.
 
-The reader stays open while you scroll. Press **Esc**, select **×**, or click outside to close it. The original comment link and **Open discussion** take you to HN’s standalone discussion page. With the comment link focused, press **↓** to move keyboard focus into the reader.
+The reader stays open while you scroll. Press **Esc**, select **Close**, or click outside to close it. The original comment link and **Open discussion** take you to HN’s standalone discussion page. With the comment link focused, press **↓** to move keyboard focus into the reader.
 
 ![The classic front page with an open comment preview](docs/screenshots/comment-preview.png)
 

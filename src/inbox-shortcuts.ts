@@ -16,7 +16,7 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
     ['↓ / ↑', 'Next / previous story in the list'],
     ['Enter', 'Focus the selected discussion'],
     ...commentBindings,
-    ['Esc', 'Return to the story list'],
+    ['Esc', 'Close the discussion pane and return to the story list'],
     ['[ / ]', 'Previous / next story page'],
     ['H', 'Return to the front page'],
     ['?', 'Show keyboard shortcuts'],
@@ -27,7 +27,7 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
 
   function handle(event: KeyboardEvent) {
     if (!host.isConnected || !settings.inboxKeys || help.open) return;
-    const target = shortcutTarget(event);
+    const target = shortcutTarget(event, event.currentTarget !== document);
     if (!target) return;
     const doc = target.ownerDocument;
     const inFrame = doc !== document;
@@ -46,7 +46,7 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
       if (!event.repeat) actions.page(key === 'h' ? 'home' : key === '[' ? 'previous' : 'next');
     } else if (key === 'enter' && !inFrame && (row || target === doc.body)) {
       actions.read(row);
-    } else if (key === 'escape' && (inFrame || root.contains(target))) {
+    } else if (key === 'escape' && (inFrame || root.contains(target) || target === doc.body)) {
       actions.returnToList();
     } else {
       return;
