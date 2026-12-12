@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.22.0
+// @version      1.23.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -183,6 +183,7 @@
     threadSummary: true,
     threadChat: true,
     streamChat: true,
+    rememberThreadChat: true,
     threadChatLayout: "split",
     summaryLength: "medium",
     summaryMode: "auto",
@@ -1500,6 +1501,7 @@
     addField(tools, "discussion", "Show the Discussion Tools panel");
     addField(tools, "threadSummary", "Show thread summary");
     addField(tools, "threadChat", "Show discussion chat");
+    addField(tools, "rememberThreadChat", "Remember chat for each discussion");
     addField(tools, "streamChat", "Stream discussion chat replies");
     addField(tools, "threadChatLayout", "Discussion chat layout", choices.threadChatLayout);
     addField(tools, "summaryMode", "AI provider", choices.summaryMode);
@@ -1539,6 +1541,7 @@
     function updateDisabledFields() {
       const summaryEnabled = fields.get("threadSummary").checked;
       const chatEnabled = fields.get("threadChat").checked;
+      fields.get("rememberThreadChat").disabled = !chatEnabled;
       fields.get("streamChat").disabled = fields.get("threadChatLayout").disabled = !chatEnabled;
       const aiEnabled = summaryEnabled || chatEnabled;
       fields.get("summaryLength").disabled = !summaryEnabled;
@@ -1604,6 +1607,40 @@
         status.hidden = false;
       }
     }
+  }
+
+  // src/chat-history.ts
+  function discussionHistory(itemID) {
+    if (!itemID || !/^\d+$/.test(itemID)) return;
+    const prefix = "hn-tools-chat:v1:" + itemID + ":";
+    function keys() {
+      return Object.keys(localStorage).filter((key) => key.startsWith(prefix));
+    }
+    function read() {
+      const turns = [];
+      for (const key of keys()) {
+        let turn;
+        try {
+          turn = JSON.parse(localStorage.getItem(key) || "null");
+        } catch {
+          continue;
+        }
+        if (turn?.id !== key.slice(prefix.length) || !Number.isFinite(turn.time) || typeof turn.question !== "string" || typeof turn.provider !== "string" || typeof turn.answer !== "string" || !["complete", "interrupted", "canceled", "failed"].includes(turn.state)) continue;
+        turns.push(turn);
+      }
+      return turns.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+    }
+    return {
+      read,
+      prefix,
+      save(turn, create = false) {
+        const key = prefix + turn.id;
+        if (create || localStorage.getItem(key) !== null) localStorage.setItem(key, JSON.stringify(turn));
+      },
+      clear() {
+        for (const key of keys()) localStorage.removeItem(key);
+      }
+    };
   }
 
   // node_modules/mdurl/index.mjs
@@ -7227,13 +7264,71 @@
     const api = settings.summaryMode === "chatpanel" ? void 0 : browserChatAPI();
     const options = { expectedOutputs: [{ type: "text", languages: ["en"] }] };
     const model = settings.chatPanelModel;
-    const history = [];
+    const store = settings.rememberThreadChat && discussionHistory(new URL(location.href).searchParams.get("id"));
+    let history = [];
+    const storageStatus = element("p");
+    storageStatus.hidden = true;
+    storageStatus.setAttribute("role", "status");
+    composer.append(storageStatus);
+    function storageFailure() {
+      storageStatus.textContent = "Chat history could not be saved or loaded. Check browser storage.";
+      storageStatus.hidden = false;
+    }
     let local = false;
     let ready = false;
     let checked = false;
     let disposed = false;
     let active;
     const cancel = () => active?.abort();
+    let activeInterrupt;
+    let storageChanged = false;
+    const labels = { interrupted: "Reply interrupted.", canceled: "Canceled.", failed: "No complete reply received." };
+    function appendTurn(entry) {
+      const turn = element("article");
+      const sent = element("div");
+      sent.className = "hnt-chat-question";
+      sent.append(element("strong", "You"), element("p", entry.question));
+      const reply = element("div");
+      reply.className = "hnt-chat-answer";
+      const result = element("div");
+      result.className = "hnt-summary-output";
+      reply.append(element("strong", entry.provider), result);
+      turn.append(sent, reply);
+      log.append(turn);
+      return { result, reply };
+    }
+    function restore() {
+      if (!store) return;
+      try {
+        history = store.read();
+      } catch {
+        storageFailure();
+        return;
+      }
+      log.replaceChildren();
+      for (const entry of history) {
+        const { result } = appendTurn(entry);
+        if (entry.answer) renderMarkdown(result, entry.answer);
+        if (entry.state !== "complete") result.append(element("p", labels[entry.state]));
+      }
+      log.scrollTop = log.scrollHeight;
+      sync();
+    }
+    function onStorage(event) {
+      if (!store || event.key !== null && !event.key.startsWith(store.prefix)) return;
+      storageChanged = true;
+    }
+    function refreshHistory() {
+      if (storageChanged && !active) {
+        storageChanged = false;
+        restore();
+      }
+    }
+    if (store) {
+      restore();
+      window.addEventListener("storage", onStorage);
+      window.addEventListener("focus", refreshHistory);
+    }
     function sync() {
       send.disabled = !active && (!ready || !question.value.trim());
       send.textContent = active ? "Cancel" : "Ask question";
@@ -7265,6 +7360,14 @@
       document.querySelector("#hnt-chatpanel-model:not(:disabled)")?.focus();
     });
     clear.addEventListener("click", () => {
+      if (store) {
+        try {
+          store.clear();
+        } catch {
+          storageFailure();
+          return;
+        }
+      }
       history.length = 0;
       log.replaceChildren();
       status.textContent = providerHint();
@@ -7279,32 +7382,53 @@
       }
       const prompt = question.value.trim();
       if (!prompt) return;
+      refreshHistory();
       active = new AbortController();
       const { signal } = active;
-      window.addEventListener("pagehide", cancel);
-      const turn = element("article");
-      const sent = element("div");
-      sent.className = "hnt-chat-question";
-      sent.append(element("strong", "You"), element("p", prompt));
-      const reply = element("div");
-      reply.className = "hnt-chat-answer";
-      const result = element("div");
-      result.className = "hnt-summary-output";
+      const entry = {
+        id: crypto.randomUUID(),
+        time: Date.now(),
+        question: prompt,
+        provider: local ? "On-device AI" : model,
+        answer: "",
+        state: "interrupted"
+      };
+      const recentTurns = history.filter((turn) => turn.state === "complete").slice(local ? -2 : -5);
+      history.push(entry);
+      const { result, reply } = appendTurn(entry);
       result.textContent = "Waiting for a reply…";
-      reply.append(element("strong", local ? "On-device AI" : model), result);
-      turn.append(sent, reply);
-      log.append(turn);
+      let lastSave = 0;
+      function save(create = false) {
+        if (!store) return;
+        try {
+          store.save(entry, create);
+        } catch {
+          storageFailure();
+        }
+      }
+      save(true);
+      let interrupted = false;
+      const interrupt = () => {
+        interrupted = true;
+        save();
+        cancel();
+      };
+      window.addEventListener("pagehide", interrupt);
+      activeInterrupt = interrupt;
       log.scrollTop = log.scrollHeight;
       question.value = "";
       sync();
       status.textContent = local ? "Preparing the on-device model…" : "Reading discussion evidence…";
-      let partial = "";
       let session;
       try {
         if (local) session = await api.create({ ...options, signal, initialPrompts: [{ role: "system", content: instruction }] });
         const data = await untilAborted(readThread(), signal);
         signal.throwIfAborted();
-        const recent = history.slice(local ? -4 : -10).map((m) => ({ ...m, content: m.content.slice(0, local ? 800 : 2400) }));
+        const limit = local ? 800 : 2400;
+        const recent = recentTurns.flatMap((turn) => [
+          { role: "user", content: turn.question.slice(0, limit) },
+          { role: "assistant", content: turn.answer.slice(0, limit) }
+        ]);
         const lastQuestion = recent.filter((m) => m.role === "user").at(-1)?.content || "";
         const evidence = discussionEvidence(data, prompt + " " + lastQuestion, local);
         const context = { ...evidence, explorerGraph: currentStoryGraph(), previousSummary: readSummary().slice(0, local ? 500 : 2200) || void 0 };
@@ -7312,13 +7436,17 @@
         const onDelta = settings.streamChat ? (text2) => {
           if (!text2 || signal.aborted) return;
           const atBottom2 = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
-          if (!partial) {
+          if (!entry.answer) {
             result.replaceChildren();
             result.classList.add("hnt-streaming");
             result.setAttribute("aria-busy", "true");
             status.textContent = "Receiving reply from " + (local ? "on-device AI" : model) + "…";
           }
-          partial += text2;
+          entry.answer += text2;
+          if (Date.now() - lastSave >= 500) {
+            save();
+            lastSave = Date.now();
+          }
           result.append(text2);
           if (atBottom2) log.scrollTop = log.scrollHeight;
         } : void 0;
@@ -7338,13 +7466,15 @@
         if (!answer.trim()) throw new Error("The model returned an empty reply.");
         const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
         renderMarkdown(result, answer);
-        if (atBottom && partial) log.scrollTop = log.scrollHeight;
+        if (atBottom && entry.answer) log.scrollTop = log.scrollHeight;
         else if (atBottom) log.scrollTop = Math.min(log.scrollHeight, reply.offsetTop - log.offsetTop);
-        history.push({ role: "user", content: prompt }, { role: "assistant", content: answer });
+        entry.answer = answer;
+        entry.state = "complete";
         status.textContent = (local ? "On-device AI" : model) + " · " + evidence.excerpts.length + " comment excerpts from " + evidence.commentsCollected + " collected comments." + (data.partial ? " Some pages could not be included." : "");
       } catch (error2) {
         status.textContent = signal.aborted ? "Question canceled." : error2 instanceof Error ? error2.message : "Could not answer this question.";
-        if (partial) renderMarkdown(result, partial);
+        entry.state = interrupted ? "interrupted" : signal.aborted ? "canceled" : "failed";
+        if (entry.answer) renderMarkdown(result, entry.answer);
         else result.textContent = signal.aborted ? "Canceled." : "No reply received.";
         if (!question.value) question.value = prompt;
         if (!signal.aborted) setup.hidden = false;
@@ -7352,7 +7482,9 @@
         result.removeAttribute("aria-busy");
         result.classList.remove("hnt-streaming");
         session?.destroy();
-        window.removeEventListener("pagehide", cancel);
+        save();
+        activeInterrupt = void 0;
+        window.removeEventListener("pagehide", interrupt);
         active = void 0;
         sync();
       }
@@ -7368,7 +7500,9 @@
     sync();
     return () => {
       disposed = true;
-      cancel();
+      window.removeEventListener("focus", refreshHistory);
+      window.removeEventListener("storage", onStorage);
+      activeInterrupt?.();
     };
   }
 
