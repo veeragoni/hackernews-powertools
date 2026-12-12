@@ -66,6 +66,8 @@ HN settings also lets you choose a light, dark, or system theme, edit palettes i
 
 ## Develop and build
 
+The **Contribute on GitHub** link at the top of HN settings opens this repository in a new tab.
+
 The editable userscript is strict TypeScript in [src](src/). The single [installable JavaScript file](hackernews-powertools.user.js) includes all modules and styles. Tampermonkey runs it directly.
 
 With Node.js 18 or later, run these commands from the repository root:

@@ -1,4 +1,4 @@
-import { element } from './hn.js';
+import { element, link } from './hn.js';
 import { type SettingKey, type Settings, normalizeSettings, choices, defaults, settings, setSettings, storageKey } from './settings.js';
 import { setupProfiles } from './profiles.js';
 import { themeStudio } from './theme-studio.js';
@@ -21,7 +21,10 @@ export function setupSettings(refreshPage: () => void) {
   const heading = element('h2', 'HN settings');
   heading.id = 'hnt-settings-title';
   const intro = element('header');
-  intro.append(heading);
+  const contribute = link('Contribute on GitHub ↗', 'https://github.com/veeragoni/hackernews-powertools');
+  contribute.target = '_blank';
+  contribute.rel = 'noopener';
+  intro.append(heading, contribute);
   form.append(intro);
 
   const fields = new Map<SettingKey, HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement>();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.11.1
+// @version      1.11.2
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @run-at       document-start
@@ -367,7 +367,11 @@
 
 #hnt-settings::backdrop { background: #0009; }
 #hnt-settings form { margin: 0; }
-#hnt-settings header { padding: 16px 18px 4px; }
+#hnt-settings header {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px;
+  padding: 16px 18px 4px;
+}
+#hnt-settings header a { color: var(--hnt-focus); font-size: 13px; text-decoration: underline; }
 #hnt-settings h2 { margin: 0; font-size: 20px; color: inherit; }
 #hnt-settings fieldset {
   min-width: 0;
@@ -996,7 +1000,10 @@
     const heading = element("h2", "HN settings");
     heading.id = "hnt-settings-title";
     const intro = element("header");
-    intro.append(heading);
+    const contribute = link("Contribute on GitHub ↗", "https://github.com/veeragoni/hackernews-powertools");
+    contribute.target = "_blank";
+    contribute.rel = "noopener";
+    intro.append(heading, contribute);
     form.append(intro);
     const fields = /* @__PURE__ */ new Map();
     function group(parent, title) {

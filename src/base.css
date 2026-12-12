@@ -126,7 +126,11 @@
 
 #hnt-settings::backdrop { background: #0009; }
 #hnt-settings form { margin: 0; }
-#hnt-settings header { padding: 16px 18px 4px; }
+#hnt-settings header {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px;
+  padding: 16px 18px 4px;
+}
+#hnt-settings header a { color: var(--hnt-focus); font-size: 13px; text-decoration: underline; }
 #hnt-settings h2 { margin: 0; font-size: 20px; color: inherit; }
 #hnt-settings fieldset {
   min-width: 0;
