@@ -100,7 +100,12 @@
   }
 }
 
-#hnmain #hnt-settings-button {
+#hnmain .hnt-classic-keys tr.athing:has(.titleline > a:focus-visible),
+#hnmain .hnt-classic-keys tr.athing:has(.titleline > a:focus-visible) + tr {
+  background: var(--hnt-op-bg);
+}
+
+#hnmain :is(#hnt-settings-button, #hnt-classic-shortcuts) {
   margin-inline-start: .55em;
   padding: .15em .45em;
   border: 1px solid #482c1d;

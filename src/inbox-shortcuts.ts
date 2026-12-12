@@ -1,5 +1,5 @@
 import type { PageDirection } from './inbox-pager.js';
-import { element } from './hn.js';
+import { shortcutHelp, shortcutTarget } from './shortcuts.js';
 import { settings } from './settings.js';
 
 interface InboxActions {
@@ -10,15 +10,7 @@ interface InboxActions {
 }
 
 export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions: InboxActions) {
-  const trigger = element('button', 'Shortcuts');
-  trigger.className = 'shortcut-trigger';
-  trigger.setAttribute('aria-haspopup', 'dialog');
-  const help = element('dialog');
-  help.className = 'shortcut-help';
-  help.setAttribute('aria-label', 'Inbox keyboard shortcuts');
-  const title = element('h2', 'Inbox shortcuts');
-  const keys = element('dl');
-  for (const [key, label] of [
+  const { trigger, help } = shortcutHelp('Inbox', [
     ['J / K', 'Next / previous story'],
     ['↓ / ↑', 'Next / previous story in the list'],
     ['Enter', 'Focus the selected discussion'],
@@ -26,25 +18,15 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
     ['[ / ]', 'Previous / next story page'],
     ['H', 'Return to the front page'],
     ['?', 'Show keyboard shortcuts'],
-  ]) {
-    const term = element('dt');
-    term.append(element('kbd', key));
-    keys.append(term, element('dd', label));
-  }
-  const close = element('button', 'Close');
-  close.addEventListener('click', () => help.close());
-  help.append(title, keys, close);
+  ]);
+  help.classList.add('shortcut-help');
   root.append(help);
-  trigger.addEventListener('click', () => help.showModal());
 
   function handle(event: KeyboardEvent) {
-    if (!host.isConnected || !settings.inboxKeys || help.open || event.defaultPrevented ||
-        event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
-        (event.shiftKey && event.key !== '?')) return;
-    const target = event.composedPath()[0] as HTMLElement;
+    if (!host.isConnected || !settings.inboxKeys || help.open) return;
+    const target = shortcutTarget(event);
+    if (!target) return;
     const doc = target.ownerDocument;
-    if (!doc || doc.querySelector('dialog[open]') || target.isContentEditable ||
-        target.closest?.('input, textarea, select, [role="textbox"]')) return;
     const inFrame = doc !== document;
     const row = target.closest?.('.story-row') ?? null;
     const onList = !!target.closest?.('.story-list');

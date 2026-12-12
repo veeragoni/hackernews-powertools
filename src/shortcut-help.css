@@ -1,0 +1,9 @@
+.hnt-shortcut-help {
+  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;
+  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;
+}
+.hnt-shortcut-help::backdrop { background: #0008; }
+.hnt-shortcut-help h2 { margin: 0; font-size: 18px; }
+.hnt-shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }
+.hnt-shortcut-help dd { margin: 0; }
+.hnt-shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }

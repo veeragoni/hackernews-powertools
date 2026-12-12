@@ -65,17 +65,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
   .back { display: inline; }
   .discussion-label { display: none; }
 }
-.shortcut-trigger, .shortcut-help button {
+.shortcut-trigger, .hnt-shortcut-help button {
   border: 1px solid var(--hnt-border); border-radius: 5px; padding: 4px 8px;
   background: var(--hnt-control); color: var(--hnt-text); font: inherit; cursor: pointer;
 }
 .shortcut-trigger { margin-inline-start: auto; font-size: 12px; }
-.shortcut-help {
-  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;
-  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;
-}
-.shortcut-help::backdrop { background: #0008; }
-.shortcut-help h2 { margin: 0; font-size: 18px; }
-.shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }
-.shortcut-help dd { margin: 0; }
-.shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }

@@ -81,7 +81,7 @@ export function setupCommentPeek() {
   document.body.append(panel);
 
   const cache = new Map<string, { time: number; request: ReturnType<typeof fetchCommentPeek> }>();
-  const anchors: HTMLAnchorElement[] = [];
+  const anchors = new Map<string, HTMLAnchorElement>();
   let active: HTMLAnchorElement | null = null;
   let openTimer: number;
   let closeTimer: number;
@@ -251,7 +251,7 @@ export function setupCommentPeek() {
         new URL(a.href).searchParams.get('id') === row.id);
     if (!anchor) continue;
     const storyTitle = row.querySelector('.titleline > a')?.textContent || 'Comments';
-    anchors.push(anchor);
+    anchors.set(row.id, anchor);
     const enter = () => {
       if (!settings.commentPeek || settings.layout === 'inbox') return;
       clearTimeout(closeTimer);
@@ -283,9 +283,9 @@ export function setupCommentPeek() {
     if (!panel.contains(event.target as Node) && !active?.contains(event.target as Node)) close();
   });
   window.addEventListener('resize', () => { if (active && !panel.hidden) position(active); });
-  return () => {
+  function refresh() {
     close();
-    for (const anchor of anchors) {
+    for (const anchor of anchors.values()) {
       if (settings.commentPeek) {
         anchor.setAttribute('aria-haspopup', 'dialog');
         anchor.setAttribute('aria-controls', panel.id);
@@ -294,5 +294,16 @@ export function setupCommentPeek() {
         for (const attr of ['aria-haspopup', 'aria-controls', 'aria-expanded']) anchor.removeAttribute(attr);
       }
     }
-  };
+  }
+
+  function preview(id: string, storyTitle: string) {
+    const anchor = anchors.get(id);
+    if (!settings.commentPeek || !anchor) return;
+    close();
+    active = anchor;
+    void show(anchor, storyTitle);
+    fullThread.focus({ preventScroll: true });
+  }
+
+  return { refresh, preview, close };
 }

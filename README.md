@@ -16,6 +16,12 @@ If you used **Hacker News Dark Mode and Discussion Tools**, disable that copy wh
 
 For a local checkout, run `python3 -m http.server 8000 --bind 127.0.0.1` in the repository directory, then open the [local raw userscript](http://127.0.0.1:8000/hackernews-powertools.user.js). See the [Tampermonkey installation guide](https://www.tampermonkey.net/faq.php?locale=en&q=Q102) for other install methods.
 
+## Navigate the classic story list
+
+Press **J** to focus the first story. Use **J / K** or **↓ / ↑** to move between titles. **Enter** follows the focused link. With a story focused, **C** opens its HN discussion. On the front page, **P** opens the comment preview when available and **Esc** closes it.
+
+Use **[ / ]** for the previous or next story page and **H** for the front page. Press **?** or select **Shortcuts** in the HN header to see the keys. The classic and inbox layouts each have a keyboard shortcut toggle under **HN settings → Story layout**. Both preferences are saved in profiles.
+
 ## Use the story inbox
 
 Open **HN settings → Story layout**, select **Story inbox**, and save. Click a story to load its native HN discussion alongside the list. HN’s comment navigation, collapse links, reply controls, and Power Tools discussion panel work in the reading pane. **Open in new tab** opens the current discussion separately. On a narrow screen, select a story to read it and use **← Stories** to return.

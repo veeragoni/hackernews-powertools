@@ -2,12 +2,11 @@ import { element, link } from './hn.js';
 import { updateFavicon } from './favicons.js';
 import { settings } from './settings.js';
 import { inboxDivider } from './inbox-divider.js';
-import { inboxPager } from './inbox-pager.js';
+import type { StoryListing } from './story-listing.js';
 import { setupInboxShortcuts } from './inbox-shortcuts.js';
 import inboxCSS from './inbox.css';
+import shortcutHelpCSS from './shortcut-help.css';
 import faviconCSS from './favicon.css';
-
-const listings = new Set(['/', '/news', '/newest', '/best', '/ask', '/show', '/front', '/jobs', '/shownew']);
 
 function labeled<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
   const node = element(tag, text);
@@ -15,17 +14,12 @@ function labeled<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return node;
 }
 
-export function setupInbox() {
-  if (window.self !== window.top || !listings.has(location.pathname)) return;
-  const rows = [...document.querySelectorAll<HTMLTableRowElement>('#hnmain tr.athing[id]')];
-  const table = rows[0]?.closest('table');
-  if (!table) return;
-
+export function setupInbox({ rows, table, paging }: StoryListing) {
   const host = element('section');
   host.id = 'hnt-inbox';
   const shadow = host.attachShadow({ mode: 'open' });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(inboxCSS + faviconCSS);
+  sheet.replaceSync(inboxCSS + faviconCSS + shortcutHelpCSS);
   const custom = new CSSStyleSheet();
   shadow.adoptedStyleSheets = [sheet, custom];
 
@@ -69,7 +63,6 @@ export function setupInbox() {
   });
   if (!stories.length) return;
   heading.append(element('h2', 'Story inbox'), element('span', stories.length + ' stories'));
-  const paging = inboxPager(table);
   list.append(paging.pager);
 
   const narrow = matchMedia('(max-width: 860px)');

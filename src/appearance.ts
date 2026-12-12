@@ -2,11 +2,12 @@ import { element } from './hn.js';
 import { systemTheme, setPalette } from './palette.js';
 import { settings } from './settings.js';
 import css from './base.css';
+import shortcutHelpCSS from './shortcut-help.css';
 import faviconCSS from './favicon.css';
 
 const style = element('style');
 style.id = 'hn-tools-v17-style';
-style.textContent = css + faviconCSS;
+style.textContent = css + faviconCSS + shortcutHelpCSS;
 
 export function applyAppearance() {
   const root = document.documentElement;

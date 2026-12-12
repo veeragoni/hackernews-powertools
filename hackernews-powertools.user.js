@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.12.1
+// @version      1.13.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -141,6 +141,7 @@
   var defaults = {
     layout: "classic",
     inboxWidth: "34",
+    classicKeys: true,
     inboxKeys: true,
     inboxDensity: "comfortable",
     inboxCSS: "",
@@ -353,7 +354,12 @@
   }
 }
 
-#hnmain #hnt-settings-button {
+#hnmain .hnt-classic-keys tr.athing:has(.titleline > a:focus-visible),
+#hnmain .hnt-classic-keys tr.athing:has(.titleline > a:focus-visible) + tr {
+  background: var(--hnt-op-bg);
+}
+
+#hnmain :is(#hnt-settings-button, #hnt-classic-shortcuts) {
   margin-inline-start: .55em;
   padding: .15em .45em;
   border: 1px solid #482c1d;
@@ -674,13 +680,16 @@
 }
 `;
 
+  // src/shortcut-help.css
+  var shortcut_help_default = ".hnt-shortcut-help {\n  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;\n  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;\n}\n.hnt-shortcut-help::backdrop { background: #0008; }\n.hnt-shortcut-help h2 { margin: 0; font-size: 18px; }\n.hnt-shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }\n.hnt-shortcut-help dd { margin: 0; }\n.hnt-shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }\n";
+
   // src/favicon.css
   var favicon_default = '.hnt-story-icon {\n  box-sizing: border-box;\n  vertical-align: -.15em;\n  margin-inline-end: 6px;\n  object-fit: contain;\n  border-radius: 3px;\n}\ncanvas.hnt-story-icon {\n  padding: 1px;\n  background: var(--hnt-icon-auto, #f6f6f2);\n  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hnt-text) 25%, transparent);\n}\n.hnt-story-icon[data-backdrop="light"] { background: #f6f6f2; }\n.hnt-story-icon[data-backdrop="dark"] { background: #202124; }\n.hnt-story-icon[data-backdrop="none"] { background: transparent; box-shadow: none; padding: 0; }\n';
 
   // src/appearance.ts
   var style = element("style");
   style.id = "hn-tools-v17-style";
-  style.textContent = base_default + favicon_default;
+  style.textContent = base_default + favicon_default + shortcut_help_default;
   function applyAppearance() {
     const root = document.documentElement;
     if (!root) return;
@@ -1057,6 +1066,7 @@
     addField(appearance, "touch", "Larger vote and collapse targets on touch screens");
     const layout = group(form, "Story layout");
     addField(layout, "layout", "Story list view", choices.layout);
+    addField(layout, "classicKeys", "Enable classic keyboard shortcuts");
     const width = element("input");
     width.type = "number";
     width.min = String(inboxWidthRange.min);
@@ -1126,6 +1136,7 @@
     dialog.append(form);
     document.body.append(dialog);
     function updateDisabledFields() {
+      fields.get("classicKeys").disabled = fields.get("layout").value !== "classic";
       for (const key of ["inboxWidth", "inboxDensity", "inboxKeys", "inboxCSS"]) {
         fields.get(key).disabled = fields.get("layout").value !== "inbox";
       }
@@ -1165,7 +1176,6 @@
     form.addEventListener("change", updateDisabledFields);
     cancel.addEventListener("click", () => dialog.close());
     reset.addEventListener("click", () => fill(normalizeSettings(defaults)));
-    dialog.addEventListener("close", () => opener.focus());
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       saveSettings(readDraft());
@@ -1613,6 +1623,154 @@
     icon.style.width = icon.style.height = settings.faviconSize + "px";
   }
 
+  // src/inbox-pager.ts
+  function inboxPager(table) {
+    const current = new URL(location.href);
+    current.hash = "";
+    const number = Number(current.searchParams.get("p") || 1);
+    const next = table.querySelector("a.morelink[href]");
+    const pager = element("footer");
+    pager.className = "inbox-pager";
+    const home = link("Home", "/");
+    home.title = "Return to the Hacker News front page";
+    const destinations = { home };
+    pager.append(home);
+    const trailKey = (href) => "hn-tools-inbox-previous:" + href;
+    let previous = null;
+    try {
+      const saved = sessionStorage.getItem(trailKey(current.href));
+      if (saved) {
+        const url = new URL(saved);
+        const feed = (path) => path === "/" ? "/news" : path;
+        if (url.origin === current.origin && feed(url.pathname) === feed(current.pathname)) previous = url;
+      }
+    } catch {
+    }
+    if (!previous && Number.isSafeInteger(number) && number > 1 && !current.searchParams.has("next")) {
+      previous = new URL(current);
+      if (number === 2) previous.searchParams.delete("p");
+      else previous.searchParams.set("p", String(number - 1));
+    }
+    if (previous) {
+      destinations.previous = link("← Previous", previous.href);
+      pager.append(destinations.previous);
+    }
+    if (current.searchParams.has("p") && Number.isSafeInteger(number) && number > 0) {
+      pager.append(element("span", "Page " + number));
+    }
+    if (next && next.origin === location.origin) {
+      let rememberPrevious2 = function() {
+        try {
+          sessionStorage.setItem(trailKey(forward.href), current.href);
+        } catch {
+        }
+      };
+      var rememberPrevious = rememberPrevious2;
+      const forward = link("Next →", next.href);
+      next.addEventListener("click", rememberPrevious2);
+      forward.addEventListener("click", rememberPrevious2);
+      pager.append(forward);
+      destinations.next = forward;
+    }
+    return { pager, go(direction) {
+      destinations[direction]?.click();
+    } };
+  }
+
+  // src/story-listing.ts
+  var listings = /* @__PURE__ */ new Set(["/", "/news", "/newest", "/best", "/ask", "/show", "/front", "/jobs", "/shownew"]);
+  function storyListing() {
+    if (window.self !== window.top || !listings.has(location.pathname)) return;
+    const rows = [...document.querySelectorAll("#hnmain tr.athing[id]")];
+    const table = rows[0]?.closest("table");
+    if (table) return { rows, table, paging: inboxPager(table) };
+  }
+
+  // src/shortcuts.ts
+  function shortcutTarget(event) {
+    if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey && event.key !== "?") return;
+    const target = event.composedPath()[0];
+    if (!target.closest || target.ownerDocument.querySelector("dialog[open]") || target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) return;
+    return target;
+  }
+  function shortcutHelp(mode, bindings) {
+    const trigger = element("button", "Shortcuts");
+    trigger.className = "shortcut-trigger";
+    trigger.setAttribute("aria-haspopup", "dialog");
+    const help = element("dialog");
+    help.className = "hnt-shortcut-help";
+    help.setAttribute("aria-label", mode + " keyboard shortcuts");
+    const keys = element("dl");
+    for (const [key, label] of bindings) {
+      const term = element("dt");
+      term.append(element("kbd", key));
+      keys.append(term, element("dd", label));
+    }
+    const close = element("button", "Close");
+    close.addEventListener("click", () => help.close());
+    help.append(element("h2", mode + " shortcuts"), keys, close);
+    trigger.addEventListener("click", () => help.showModal());
+    return { trigger, help };
+  }
+
+  // src/classic-shortcuts.ts
+  function setupClassicShortcuts({ rows, table, paging }, peek2) {
+    const stories = rows.flatMap((row) => {
+      const title = row.querySelector(".titleline > a[href]");
+      return title && /^\d+$/.test(row.id) ? [{ row, title }] : [];
+    });
+    if (!stories.length) return;
+    const bindings = [
+      ["J / K", "Next / previous story"],
+      ["↓ / ↑", "Next / previous story with a title focused"],
+      ["Enter", "Open the focused link"],
+      ["C", "Open the focused story’s discussion"],
+      ["[ / ]", "Previous / next story page"],
+      ["H", "Return to the front page"],
+      ["?", "Show keyboard shortcuts"]
+    ];
+    if (peek2) bindings.splice(4, 0, ["P", "Preview comments when available. Esc closes the preview."]);
+    const { trigger, help } = shortcutHelp("Classic", bindings);
+    trigger.id = "hnt-classic-shortcuts";
+    document.querySelector("#hnmain .pagetop")?.append(trigger);
+    document.body.append(help);
+    document.addEventListener("keydown", (event) => {
+      if (settings.layout !== "classic" || !settings.classicKeys) return;
+      const target = shortcutTarget(event);
+      if (!target || target.closest("#hnt-comment-peek")) return;
+      const row = target.closest("tr");
+      const index = row ? stories.findIndex((story2) => story2.row === row || story2.row.nextElementSibling === row) : -1;
+      const story = stories[index];
+      const key = event.key.toLowerCase();
+      const onTitle = target === story?.title;
+      if (key === "j" || key === "k" || onTitle && (key === "arrowdown" || key === "arrowup")) {
+        const step = key === "j" || key === "arrowdown" ? 1 : -1;
+        const next = stories[Math.max(0, Math.min(stories.length - 1, index + step))];
+        peek2?.close();
+        next.title.focus({ preventScroll: true });
+        next.row.scrollIntoView({ block: "nearest" });
+      } else if (key === "c" && story) {
+        if (!event.repeat) location.assign("/item?id=" + story.row.id);
+      } else if (key === "p" && story && peek2 && settings.commentPeek) {
+        if (!event.repeat) peek2.preview(story.row.id, story.title.textContent.trim());
+      } else if (key === "[" || key === "]" || key === "h") {
+        if (!event.repeat) paging.go(key === "[" ? "previous" : key === "]" ? "next" : "home");
+      } else if (key === "?") {
+        peek2?.close();
+        help.showModal();
+      } else {
+        return;
+      }
+      event.preventDefault();
+    });
+    return () => {
+      const enabled = settings.layout === "classic" && settings.classicKeys;
+      trigger.hidden = !enabled;
+      table.classList.toggle("hnt-classic-keys", enabled);
+      if (!enabled && help.open) help.close();
+    };
+  }
+
   // src/inbox-divider.ts
   function inboxDivider(inbox) {
     const divider = element("div");
@@ -1692,67 +1850,9 @@
     } };
   }
 
-  // src/inbox-pager.ts
-  function inboxPager(table) {
-    const current = new URL(location.href);
-    current.hash = "";
-    const number = Number(current.searchParams.get("p") || 1);
-    const next = table.querySelector("a.morelink[href]");
-    const pager = element("footer");
-    pager.className = "inbox-pager";
-    const home = link("Home", "/");
-    home.title = "Return to the Hacker News front page";
-    const destinations = { home };
-    pager.append(home);
-    const trailKey = (href) => "hn-tools-inbox-previous:" + href;
-    let previous = null;
-    try {
-      const saved = sessionStorage.getItem(trailKey(current.href));
-      if (saved) {
-        const url = new URL(saved);
-        if (url.origin === current.origin && url.pathname === current.pathname) previous = url;
-      }
-    } catch {
-    }
-    if (!previous && Number.isSafeInteger(number) && number > 1 && !current.searchParams.has("next")) {
-      previous = new URL(current);
-      if (number === 2) previous.searchParams.delete("p");
-      else previous.searchParams.set("p", String(number - 1));
-    }
-    if (previous) {
-      destinations.previous = link("← Previous", previous.href);
-      pager.append(destinations.previous);
-    }
-    if (current.searchParams.has("p") && Number.isSafeInteger(number) && number > 0) {
-      pager.append(element("span", "Page " + number));
-    }
-    if (next && next.origin === location.origin) {
-      const forward = link("Next →", next.href);
-      forward.addEventListener("click", () => {
-        try {
-          sessionStorage.setItem(trailKey(forward.href), current.href);
-        } catch {
-        }
-      });
-      pager.append(forward);
-      destinations.next = forward;
-    }
-    return { pager, go(direction) {
-      destinations[direction]?.click();
-    } };
-  }
-
   // src/inbox-shortcuts.ts
   function setupInboxShortcuts(host, root, actions) {
-    const trigger = element("button", "Shortcuts");
-    trigger.className = "shortcut-trigger";
-    trigger.setAttribute("aria-haspopup", "dialog");
-    const help = element("dialog");
-    help.className = "shortcut-help";
-    help.setAttribute("aria-label", "Inbox keyboard shortcuts");
-    const title = element("h2", "Inbox shortcuts");
-    const keys = element("dl");
-    for (const [key, label] of [
+    const { trigger, help } = shortcutHelp("Inbox", [
       ["J / K", "Next / previous story"],
       ["↓ / ↑", "Next / previous story in the list"],
       ["Enter", "Focus the selected discussion"],
@@ -1760,21 +1860,14 @@
       ["[ / ]", "Previous / next story page"],
       ["H", "Return to the front page"],
       ["?", "Show keyboard shortcuts"]
-    ]) {
-      const term = element("dt");
-      term.append(element("kbd", key));
-      keys.append(term, element("dd", label));
-    }
-    const close = element("button", "Close");
-    close.addEventListener("click", () => help.close());
-    help.append(title, keys, close);
+    ]);
+    help.classList.add("shortcut-help");
     root.append(help);
-    trigger.addEventListener("click", () => help.showModal());
     function handle(event) {
-      if (!host.isConnected || !settings.inboxKeys || help.open || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey && event.key !== "?") return;
-      const target = event.composedPath()[0];
+      if (!host.isConnected || !settings.inboxKeys || help.open) return;
+      const target = shortcutTarget(event);
+      if (!target) return;
       const doc = target.ownerDocument;
-      if (!doc || doc.querySelector("dialog[open]") || target.isContentEditable || target.closest?.('input, textarea, select, [role="textbox"]')) return;
       const inFrame = doc !== document;
       const row = target.closest?.(".story-row") ?? null;
       const onList = !!target.closest?.(".story-list");
@@ -1875,39 +1968,25 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
   .back { display: inline; }
   .discussion-label { display: none; }
 }
-.shortcut-trigger, .shortcut-help button {
+.shortcut-trigger, .hnt-shortcut-help button {
   border: 1px solid var(--hnt-border); border-radius: 5px; padding: 4px 8px;
   background: var(--hnt-control); color: var(--hnt-text); font: inherit; cursor: pointer;
 }
 .shortcut-trigger { margin-inline-start: auto; font-size: 12px; }
-.shortcut-help {
-  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;
-  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;
-}
-.shortcut-help::backdrop { background: #0008; }
-.shortcut-help h2 { margin: 0; font-size: 18px; }
-.shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }
-.shortcut-help dd { margin: 0; }
-.shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }
 `;
 
   // src/inbox.ts
-  var listings = /* @__PURE__ */ new Set(["/", "/news", "/newest", "/best", "/ask", "/show", "/front", "/jobs", "/shownew"]);
   function labeled(tag, className, text) {
     const node = element(tag, text);
     node.className = className;
     return node;
   }
-  function setupInbox() {
-    if (window.self !== window.top || !listings.has(location.pathname)) return;
-    const rows = [...document.querySelectorAll("#hnmain tr.athing[id]")];
-    const table = rows[0]?.closest("table");
-    if (!table) return;
+  function setupInbox({ rows, table, paging }) {
     const host = element("section");
     host.id = "hnt-inbox";
     const shadow = host.attachShadow({ mode: "open" });
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(inbox_default + favicon_default);
+    sheet.replaceSync(inbox_default + favicon_default + shortcut_help_default);
     const custom = new CSSStyleSheet();
     shadow.adoptedStyleSheets = [sheet, custom];
     const inbox = labeled("div", "inbox");
@@ -1947,7 +2026,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     });
     if (!stories.length) return;
     heading.append(element("h2", "Story inbox"), element("span", stories.length + " stories"));
-    const paging = inboxPager(table);
     list.append(paging.pager);
     const narrow = matchMedia("(max-width: 860px)");
     let active;
@@ -2115,7 +2193,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     panel.append(header, status, layout);
     document.body.append(panel);
     const cache = /* @__PURE__ */ new Map();
-    const anchors = [];
+    const anchors = /* @__PURE__ */ new Map();
     let active = null;
     let openTimer;
     let closeTimer;
@@ -2271,7 +2349,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       const anchor = [...row.nextElementSibling?.querySelectorAll(".subtext a[href]") || []].find((a) => /^(?:[\d,]+\s+comments?|discuss)$/i.test(a.textContent.trim()) && a.origin === location.origin && a.pathname === "/item" && new URL(a.href).searchParams.get("id") === row.id);
       if (!anchor) continue;
       const storyTitle = row.querySelector(".titleline > a")?.textContent || "Comments";
-      anchors.push(anchor);
+      anchors.set(row.id, anchor);
       const enter = () => {
         if (!settings.commentPeek || settings.layout === "inbox") return;
         clearTimeout(closeTimer);
@@ -2311,9 +2389,9 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     window.addEventListener("resize", () => {
       if (active && !panel.hidden) position(active);
     });
-    return () => {
+    function refresh() {
       close();
-      for (const anchor of anchors) {
+      for (const anchor of anchors.values()) {
         if (settings.commentPeek) {
           anchor.setAttribute("aria-haspopup", "dialog");
           anchor.setAttribute("aria-controls", panel.id);
@@ -2322,15 +2400,26 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
           for (const attr of ["aria-haspopup", "aria-controls", "aria-expanded"]) anchor.removeAttribute(attr);
         }
       }
-    };
+    }
+    function preview(id, storyTitle) {
+      const anchor = anchors.get(id);
+      if (!settings.commentPeek || !anchor) return;
+      close();
+      active = anchor;
+      void show(anchor, storyTitle);
+      fullThread.focus({ preventScroll: true });
+    }
+    return { refresh, preview, close };
   }
 
   // src/main.ts
   var refreshInbox;
-  var refreshPeek;
+  var refreshClassic;
+  var peek;
   function refreshPage() {
     applyAppearance();
-    refreshPeek?.();
+    peek?.refresh();
+    refreshClassic?.();
     refreshInbox?.();
     renderFavicons();
     renderDiscussion();
@@ -2340,8 +2429,12 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       document.documentElement.classList.add("hnt-inbox-frame");
     }
     setupSettings(refreshPage);
-    refreshInbox = setupInbox();
-    refreshPeek = setupCommentPeek();
+    peek = setupCommentPeek();
+    const listing = storyListing();
+    if (listing) {
+      refreshInbox = setupInbox(listing);
+      refreshClassic = setupClassicShortcuts(listing, peek);
+    }
     refreshPage();
     window.addEventListener("storage", (event) => {
       if (event.key !== storageKey && event.key !== null) return;

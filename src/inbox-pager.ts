@@ -21,7 +21,8 @@ export function inboxPager(table: HTMLTableElement) {
     const saved = sessionStorage.getItem(trailKey(current.href));
     if (saved) {
       const url = new URL(saved);
-      if (url.origin === current.origin && url.pathname === current.pathname) previous = url;
+      const feed = (path: string) => path === '/' ? '/news' : path;
+      if (url.origin === current.origin && feed(url.pathname) === feed(current.pathname)) previous = url;
     }
   } catch { /* Numbered pagination also works without tab storage. */ }
   if (!previous && Number.isSafeInteger(number) && number > 1 && !current.searchParams.has('next')) {
@@ -38,9 +39,11 @@ export function inboxPager(table: HTMLTableElement) {
   }
   if (next && next.origin === location.origin) {
     const forward = link('Next →', next.href);
-    forward.addEventListener('click', () => {
+    function rememberPrevious() {
       try { sessionStorage.setItem(trailKey(forward.href), current.href); } catch { /* Navigation is still available. */ }
-    });
+    }
+    next.addEventListener('click', rememberPrevious);
+    forward.addEventListener('click', rememberPrevious);
     pager.append(forward);
     destinations.next = forward;
   }

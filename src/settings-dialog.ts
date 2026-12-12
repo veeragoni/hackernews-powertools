@@ -58,6 +58,7 @@ export function setupSettings(refreshPage: () => void) {
 
   const layout = group(form, 'Story layout');
   addField(layout, 'layout', 'Story list view', choices.layout);
+  addField(layout, 'classicKeys', 'Enable classic keyboard shortcuts');
   const width = element('input');
   width.type = 'number';
   width.min = String(inboxWidthRange.min);
@@ -138,6 +139,7 @@ export function setupSettings(refreshPage: () => void) {
   document.body.append(dialog);
 
   function updateDisabledFields() {
+    fields.get('classicKeys')!.disabled = fields.get('layout')!.value !== 'classic';
     for (const key of ['inboxWidth', 'inboxDensity', 'inboxKeys', 'inboxCSS'] as const) {
       fields.get(key)!.disabled = fields.get('layout')!.value !== 'inbox';
     }
@@ -182,7 +184,6 @@ export function setupSettings(refreshPage: () => void) {
   form.addEventListener('change', updateDisabledFields);
   cancel.addEventListener('click', () => dialog.close());
   reset.addEventListener('click', () => fill(normalizeSettings(defaults)));
-  dialog.addEventListener('close', () => opener.focus());
 
   form.addEventListener('submit', event => {
     event.preventDefault();

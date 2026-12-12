@@ -7,6 +7,7 @@ export const inboxWidthRange = { min: 20, max: 65 };
 export const defaults = {
   layout: 'classic',
   inboxWidth: '34',
+  classicKeys: true,
   inboxKeys: true,
   inboxDensity: 'comfortable',
   inboxCSS: '',
