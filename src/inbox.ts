@@ -1,9 +1,11 @@
-import { element, link } from './hn.js';
+import { element, link, profileLink } from './hn.js';
 import { updateFavicon } from './favicons.js';
 import { settings } from './settings.js';
+import { storyExplorer } from './story-explorer.js';
 import { inboxDivider } from './inbox-divider.js';
 import type { StoryListing } from './story-listing.js';
 import { setupInboxShortcuts } from './inbox-shortcuts.js';
+import explorerCSS from './story-explorer.css';
 import inboxCSS from './inbox.css';
 import shortcutHelpCSS from './shortcut-help.css';
 import faviconCSS from './favicon.css';
@@ -19,7 +21,7 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
   host.id = 'hnt-inbox';
   const shadow = host.attachShadow({ mode: 'open' });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(inboxCSS + faviconCSS + shortcutHelpCSS);
+  sheet.replaceSync(inboxCSS + explorerCSS + faviconCSS + shortcutHelpCSS);
   const custom = new CSSStyleSheet();
   shadow.adoptedStyleSheets = [sheet, custom];
 
@@ -44,7 +46,9 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
   pane.append(toolbar, status);
   const splitter = inboxDivider(inbox);
   inbox.append(list, splitter.divider, pane);
-  shadow.append(inbox);
+  const shell = element('div');
+  shadow.append(shell);
+  shell.append(inbox);
 
   const stories = rows.flatMap(row => {
     const title = row.querySelector<HTMLAnchorElement>('.titleline > a[href]');
@@ -59,34 +63,76 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
     const headline = labeled('span', 'story-title', title.textContent.trim());
     anchor.append(source, headline, labeled('span', 'story-meta', detail));
     storyRows.append(anchor);
-    return [{ anchor, headline, url: new URL(title.href), title: title.textContent.trim() }];
+    const name = title.textContent.trim();
+    const author = meta?.querySelector(profileLink)?.textContent.trim() || '';
+    const kind = /^Ask HN:/i.test(name) ? 'Ask HN' : /^Show HN:/i.test(name) ? 'Show HN' :
+      location.pathname === '/jobs' || (!author && !meta?.querySelector('.score')) ? 'Job' : 'Article';
+    const points = parseInt(meta?.querySelector('.score')?.textContent || '0', 10);
+    const comments = parseInt(counts?.textContent.replaceAll(',', '') || '0', 10) || 0;
+    const category = labeled('small', 'story-kind', kind);
+    category.dataset.kind = kind;
+    source.append(category);
+    return [{ anchor, headline, title: name, url: new URL(title.href), author, kind, points, comments }];
   });
   if (!stories.length) return;
-  heading.append(element('h2', 'Story inbox'), element('span', stories.length + ' stories'));
+  const title = element('h2', 'Story inbox');
+  const total = element('span');
+  total.setAttribute('role', 'status');
+  heading.append(title, total);
   list.append(paging.pager);
 
   const narrow = matchMedia('(max-width: 860px)');
   let active: HTMLAnchorElement | undefined;
   let frame: HTMLIFrameElement | undefined;
+  let visible = stories;
+  const empty = labeled('p', 'empty-results', 'No stories match these filters.');
+  const explorer = storyExplorer(stories, matches => {
+    visible = matches;
+    storyRows.replaceChildren(...matches.map(story => story.anchor));
+    if (!matches.length) storyRows.append(empty);
+    total.textContent = matches.length + ' of ' + stories.length + ' stories';
+    if (active && !matches.some(story => story.anchor === active)) {
+      inbox.classList.remove('reading');
+      inbox.classList.add('list-only');
+    }
+  });
+  explorer.search.addEventListener('keydown', event => {
+    if (settings.inboxKeys && event.key === 'ArrowDown' && visible.length && !event.isComposing) {
+      event.preventDefault();
+      visible[0].anchor.focus();
+    }
+  });
+  shell.prepend(explorer.rail);
+  heading.after(explorer.toolbar);
   function returnToList() {
     inbox.classList.remove('reading');
     inbox.classList.add('list-only');
-    (active || stories[0].anchor).focus();
+    (visible.find(story => story.anchor === active)?.anchor || visible[0]?.anchor || explorer.search).focus();
   }
 
   const shortcuts = setupInboxShortcuts(host, shadow, {
     move(step, keepReading) {
-      const focused = stories.findIndex(story => story.anchor === shadow.activeElement);
-      const current = focused >= 0 ? focused : stories.findIndex(story => story.anchor === active);
-      const story = stories[Math.max(0, Math.min(stories.length - 1, current + step))];
+      if (!visible.length) return;
+      const focused = visible.findIndex(story => story.anchor === shadow.activeElement);
+      const current = focused >= 0 ? focused : visible.findIndex(story => story.anchor === active);
+      const story = visible[Math.max(0, Math.min(visible.length - 1, current + step))];
+      if (settings.layout === 'explorer' && !inbox.classList.contains('reading')) {
+        story.anchor.focus();
+        return;
+      }
       select(story, keepReading || narrow.matches);
       if (!keepReading && !narrow.matches) story.anchor.focus({ preventScroll: true });
       story.anchor.scrollIntoView({ block: 'nearest' });
     },
     read(row) {
-      select(stories.find(story => story.anchor === (row || active)) || stories[0], true);
+      const story = visible.find(story => story.anchor === (row || active)) || visible[0];
+      if (story) select(story, true);
     },
     returnToList,
+    search() {
+      if (narrow.matches) returnToList();
+      explorer.search.focus();
+    },
     page: paging.go,
   });
   heading.insertBefore(shortcuts.trigger, heading.lastChild);
@@ -144,11 +190,15 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
   }
   back.addEventListener('click', returnToList);
   narrow.addEventListener('change', () => {
-    if (host.isConnected && !narrow.matches && !frame) select(stories[0]);
+    if (host.isConnected && settings.layout === 'inbox' && !narrow.matches && !frame) select(stories[0]);
   });
 
+  let previousLayout = '';
   return () => {
-    const enabled = settings.layout === 'inbox';
+    const isExplorer = settings.layout === 'explorer';
+    const changed = previousLayout !== settings.layout;
+    previousLayout = settings.layout;
+    const enabled = settings.layout !== 'classic';
     shortcuts.refresh();
     document.documentElement.classList.toggle('hnt-inbox-page', enabled);
     table.classList.toggle('hnt-original-list', enabled);
@@ -162,10 +212,29 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
       table.before(host);
       inbox.classList.remove('reading');
     }
+    shell.classList.toggle('explorer', isExplorer);
+    explorer.rail.hidden = explorer.toolbar.hidden = !isExplorer;
+    title.textContent = isExplorer ? 'Stories' : 'Story inbox';
+    list.setAttribute('aria-label', isExplorer ? 'Story explorer' : 'Story inbox');
+    if (isExplorer) {
+      if (changed) {
+        inbox.classList.remove('reading');
+        inbox.classList.add('list-only');
+      }
+      explorer.refresh();
+    } else {
+      if (changed) {
+        visible = stories;
+        storyRows.replaceChildren(...stories.map(story => story.anchor));
+        inbox.classList.remove('list-only');
+        if (frame && !narrow.matches) inbox.classList.add('reading');
+      }
+      total.textContent = stories.length + ' stories';
+    }
     custom.replaceSync(settings.inboxCSS);
     splitter.refresh();
     host.style.setProperty('--row-padding', settings.inboxDensity === 'compact' ? '7px' : '13px');
     for (const story of stories) updateFavicon(story.headline, story.url);
-    if (!narrow.matches && !frame) select(stories.find(story => active === story.anchor) || stories[0]);
+    if (!isExplorer && !narrow.matches && !frame) select(stories.find(story => active === story.anchor) || stories[0]);
   };
 }

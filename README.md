@@ -22,6 +22,14 @@ Press **J** to focus the first story. Use **J / K** or **↓ / ↑** to move bet
 
 Use **[ / ]** for the previous or next story page and **H** to return to the front page from a story list, comment preview, or standalone HN discussion. The discussion header shows a clickable **H to go home** hint and a **Shortcuts** button. If you are typing a reply, move focus out of the text box first. Press **?** or select **Shortcuts** in the HN header to see the keys. The classic and inbox layouts each have a keyboard shortcut toggle under **HN settings → Story layout**. Both preferences are saved in profiles.
 
+## Explore a page of stories
+
+Choose **HN settings → Story layout → Story list view → Story explorer**. Search this page by title, author or domain. Combine filters for story type, comment count and source, then sort by HN rank, points or comments. Set your preferred starting order under **Explorer default sort**.
+
+Select a card to read its native HN discussion. **Esc** returns to your filtered results. With inbox shortcuts enabled, **/** focuses search, **↓** moves from search to the first match, and **Enter** opens it. On a phone, tap **Filters** to open the rail. The layout works with your existing color theme and shareable profile.
+
+![Story explorer with filters, search and story cards](docs/screenshots/story-explorer.png)
+
 ## Use the story inbox
 
 Open **HN settings → Story layout**, select **Story inbox**, and save. Click a story to load its native HN discussion alongside the list. HN’s comment navigation, collapse links, reply controls, and Power Tools discussion panel work in the reading pane. **Open in new tab** opens the current discussion separately. On a narrow screen, select a story to read it and use **← Stories** to return.

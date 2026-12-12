@@ -59,6 +59,7 @@ export function setupSettings(refreshPage: () => void) {
   const layout = group(form, 'Story layout');
   addField(layout, 'layout', 'Story list view', choices.layout);
   addField(layout, 'classicKeys', 'Enable classic keyboard shortcuts');
+  addField(layout, 'explorerSort', 'Explorer default sort', choices.explorerSort);
   const width = element('input');
   width.type = 'number';
   width.min = String(inboxWidthRange.min);
@@ -144,9 +145,10 @@ export function setupSettings(refreshPage: () => void) {
   function updateDisabledFields() {
     fields.get('summaryLength')!.disabled = !(fields.get('threadSummary') as HTMLInputElement).checked;
     fields.get('sharedLinksNewTab')!.disabled = !(fields.get('sharedLinks') as HTMLInputElement).checked;
+    fields.get('explorerSort')!.disabled = fields.get('layout')!.value !== 'explorer';
     fields.get('classicKeys')!.disabled = fields.get('layout')!.value !== 'classic';
     for (const key of ['inboxWidth', 'inboxDensity', 'inboxKeys', 'inboxCSS'] as const) {
-      fields.get(key)!.disabled = fields.get('layout')!.value !== 'inbox';
+      fields.get(key)!.disabled = fields.get('layout')!.value === 'classic';
     }
     for (const key of ['faviconSize', 'faviconSource', 'faviconFallback', 'faviconBackdrop'] as const) fields.get(key)!.disabled = !(fields.get('favicons') as HTMLInputElement).checked;
     for (const key of ['peekDelay', 'peekOrder', 'peekCount', 'peekLength', 'readerWidth', 'readerSize', 'peekAutoClose'] as const) fields.get(key)!.disabled = !(fields.get('commentPeek') as HTMLInputElement).checked;

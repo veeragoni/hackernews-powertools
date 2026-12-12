@@ -256,7 +256,7 @@ export function setupCommentPeek() {
     const storyTitle = row.querySelector('.titleline > a')?.textContent || 'Comments';
     anchors.set(row.id, anchor);
     const enter = () => {
-      if (!settings.commentPeek || settings.layout === 'inbox') return;
+      if (!settings.commentPeek || settings.layout !== 'classic') return;
       clearTimeout(closeTimer);
       if (active === anchor) return;
       close();

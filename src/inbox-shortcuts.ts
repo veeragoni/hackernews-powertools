@@ -7,6 +7,7 @@ interface InboxActions {
   move: (step: number, keepReading: boolean) => void;
   read: (row: Element | null) => void;
   returnToList: () => void;
+  search: () => void;
   page: (direction: PageDirection) => void;
 }
 
@@ -37,6 +38,8 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
 
     if (key === '?') {
       help.showModal();
+    } else if (key === '/' && settings.layout === 'explorer') {
+      actions.search();
     } else if (inFrame && navigateComment(key, target, event.repeat)) {
       event.preventDefault();
       return;
@@ -62,7 +65,7 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
     refresh() {
       trigger.hidden = !settings.inboxKeys;
       discussionControls.hidden = !settings.inboxKeys;
-      if (help.open && (!settings.inboxKeys || settings.layout !== 'inbox')) help.close();
+      if (help.open && (!settings.inboxKeys || settings.layout === 'classic')) help.close();
     },
   };
 }

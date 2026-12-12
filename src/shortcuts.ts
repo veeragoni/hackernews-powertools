@@ -33,7 +33,7 @@ export function setupDiscussionShortcuts() {
   const controls = discussionShortcutControls(trigger);
   document.querySelector('#hnmain .pagetop')?.append(controls);
   document.body.append(help);
-  const enabled = () => settings.layout === 'inbox' ? settings.inboxKeys : settings.classicKeys;
+  const enabled = () => settings.layout !== 'classic' ? settings.inboxKeys : settings.classicKeys;
   document.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
     if (!enabled()) return;

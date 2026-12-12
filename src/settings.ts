@@ -6,6 +6,7 @@ export const inboxWidthRange = { min: 20, max: 65 };
 
 export const defaults = {
   layout: 'classic',
+  explorerSort: 'rank',
   inboxWidth: '34',
   classicKeys: true,
   inboxKeys: true,
@@ -56,7 +57,8 @@ export type Settings = typeof defaults & {
 };
 
 export const choices: Record<string, [string, string][]> = {
-  layout: [['classic', 'Classic with hover reader'], ['inbox', 'Story inbox']],
+  layout: [['classic', 'Classic with hover reader'], ['inbox', 'Story inbox'], ['explorer', 'Story explorer']],
+  explorerSort: [['rank', 'HN rank'], ['points', 'Most points'], ['comments', 'Most comments']],
   inboxDensity: [['compact', 'Compact'], ['comfortable', 'Comfortable']],
   theme: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']],
   accent: [['orange', 'Orange'], ['blue', 'Blue']],

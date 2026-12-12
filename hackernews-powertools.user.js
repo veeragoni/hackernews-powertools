@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.15.0
+// @version      1.16.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -140,6 +140,7 @@
   var inboxWidthRange = { min: 20, max: 65 };
   var defaults = {
     layout: "classic",
+    explorerSort: "rank",
     inboxWidth: "34",
     classicKeys: true,
     inboxKeys: true,
@@ -182,7 +183,8 @@
     timelineOpen: false
   };
   var choices = {
-    layout: [["classic", "Classic with hover reader"], ["inbox", "Story inbox"]],
+    layout: [["classic", "Classic with hover reader"], ["inbox", "Story inbox"], ["explorer", "Story explorer"]],
+    explorerSort: [["rank", "HN rank"], ["points", "Most points"], ["comments", "Most comments"]],
     inboxDensity: [["compact", "Compact"], ["comfortable", "Comfortable"]],
     theme: [["dark", "Dark"], ["light", "Light"], ["system", "Match system"]],
     accent: [["orange", "Orange"], ["blue", "Blue"]],
@@ -1078,6 +1080,7 @@
     const layout = group(form, "Story layout");
     addField(layout, "layout", "Story list view", choices.layout);
     addField(layout, "classicKeys", "Enable classic keyboard shortcuts");
+    addField(layout, "explorerSort", "Explorer default sort", choices.explorerSort);
     const width = element("input");
     width.type = "number";
     width.min = String(inboxWidthRange.min);
@@ -1152,9 +1155,10 @@
     function updateDisabledFields() {
       fields.get("summaryLength").disabled = !fields.get("threadSummary").checked;
       fields.get("sharedLinksNewTab").disabled = !fields.get("sharedLinks").checked;
+      fields.get("explorerSort").disabled = fields.get("layout").value !== "explorer";
       fields.get("classicKeys").disabled = fields.get("layout").value !== "classic";
       for (const key of ["inboxWidth", "inboxDensity", "inboxKeys", "inboxCSS"]) {
-        fields.get(key).disabled = fields.get("layout").value !== "inbox";
+        fields.get(key).disabled = fields.get("layout").value === "classic";
       }
       for (const key of ["faviconSize", "faviconSource", "faviconFallback", "faviconBackdrop"]) fields.get(key).disabled = !fields.get("favicons").checked;
       for (const key of ["peekDelay", "peekOrder", "peekCount", "peekLength", "readerWidth", "readerSize", "peekAutoClose"]) fields.get(key).disabled = !fields.get("commentPeek").checked;
@@ -1926,7 +1930,7 @@
     const controls = discussionShortcutControls(trigger);
     document.querySelector("#hnmain .pagetop")?.append(controls);
     document.body.append(help);
-    const enabled = () => settings.layout === "inbox" ? settings.inboxKeys : settings.classicKeys;
+    const enabled = () => settings.layout !== "classic" ? settings.inboxKeys : settings.classicKeys;
     document.addEventListener("keydown", (event) => {
       const key = event.key.toLowerCase();
       if (!enabled()) return;
@@ -2024,6 +2028,96 @@
       table.classList.toggle("hnt-classic-keys", enabled);
       if (!enabled && help.open) help.close();
     };
+  }
+
+  // src/story-explorer.ts
+  function storyExplorer(stories, update) {
+    const rail = element("details");
+    rail.className = "filters";
+    const narrow = matchMedia("(max-width: 860px)");
+    rail.open = !narrow.matches;
+    narrow.addEventListener("change", () => {
+      rail.open = !narrow.matches;
+    });
+    rail.append(element("summary", "Filters"));
+    const form = element("form");
+    form.addEventListener("submit", (event) => event.preventDefault());
+    rail.append(form);
+    function group(title, name, options) {
+      const fieldset = element("fieldset");
+      fieldset.append(element("legend", title));
+      for (const [value, label, count] of options) {
+        const row = element("label");
+        const radio = element("input");
+        radio.type = "radio";
+        radio.name = name;
+        radio.value = value;
+        radio.defaultChecked = value === "";
+        row.append(radio, element("span", label));
+        if (count !== void 0) row.append(element("small", String(count)));
+        fieldset.append(row);
+      }
+      form.append(fieldset);
+    }
+    group("Story type", "kind", [
+      ["", "All stories", stories.length],
+      ...["Article", "Ask HN", "Show HN", "Job"].map((kind) => [kind, kind, stories.filter((story) => story.kind === kind).length])
+    ]);
+    group("Comments", "minimum", [["", "Any count"], ["1", "At least 1"], ["25", "25 or more"], ["100", "100 or more"]]);
+    const domainLabel = element("label", "Source");
+    domainLabel.className = "source-filter";
+    const domain = element("select");
+    domain.add(new Option("All domains", ""));
+    const hostname = (story) => story.url.hostname.replace(/^www\./, "");
+    for (const site of [...new Set(stories.map(hostname))].sort()) domain.add(new Option(site, site));
+    domainLabel.append(domain);
+    form.append(domainLabel);
+    const clear = element("button", "Clear filters");
+    clear.type = "button";
+    clear.className = "clear-filters";
+    form.append(clear);
+    const toolbar = element("div");
+    toolbar.className = "explorer-toolbar";
+    const search = element("input");
+    search.type = "search";
+    search.title = "Search this page by title, domain or author";
+    search.placeholder = "Search this page…";
+    search.setAttribute("aria-label", "Search stories by title, domain or author");
+    const sort = element("select");
+    sort.setAttribute("aria-label", "Sort stories");
+    for (const [value, label] of choices.explorerSort) sort.add(new Option(label, value));
+    toolbar.append(search, sort);
+    function apply() {
+      const fields = new FormData(form);
+      const kind = fields.get("kind");
+      const minimum = Number(fields.get("minimum"));
+      const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const matches = stories.filter((story) => {
+        const text = [story.title, hostname(story), story.author].join(" ").toLowerCase();
+        return (!kind || story.kind === kind) && story.comments >= minimum && (!domain.value || hostname(story) === domain.value) && terms.every((term) => text.includes(term));
+      });
+      if (sort.value === "points") matches.sort((a, b) => b.points - a.points);
+      if (sort.value === "comments") matches.sort((a, b) => b.comments - a.comments);
+      clear.disabled = !(kind || minimum || domain.value || terms.length);
+      update(matches);
+    }
+    form.addEventListener("change", apply);
+    search.addEventListener("input", apply);
+    sort.addEventListener("change", apply);
+    clear.addEventListener("click", () => {
+      form.reset();
+      search.value = "";
+      apply();
+      search.focus();
+    });
+    let defaultSort;
+    return { rail, toolbar, search, refresh() {
+      if (defaultSort !== settings.explorerSort) {
+        defaultSort = settings.explorerSort;
+        sort.value = defaultSort;
+      }
+      apply();
+    } };
   }
 
   // src/inbox-divider.ts
@@ -2131,6 +2225,8 @@
       const key = event.key.toLowerCase();
       if (key === "?") {
         help.showModal();
+      } else if (key === "/" && settings.layout === "explorer") {
+        actions.search();
       } else if (inFrame && navigateComment(key, target, event.repeat)) {
         event.preventDefault();
         return;
@@ -2157,10 +2253,13 @@
       refresh() {
         trigger.hidden = !settings.inboxKeys;
         discussionControls.hidden = !settings.inboxKeys;
-        if (help.open && (!settings.inboxKeys || settings.layout !== "inbox")) help.close();
+        if (help.open && (!settings.inboxKeys || settings.layout === "classic")) help.close();
       }
     };
   }
+
+  // src/story-explorer.css
+  var story_explorer_default = '.story-kind { display: none; }\n.explorer {\n  --canvas: color-mix(in srgb, var(--hnt-control) 96%, var(--hnt-text));\n  --rule: color-mix(in srgb, var(--hnt-control) 82%, var(--hnt-text));\n  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;\n  display: grid; grid-template-columns: clamp(148px, 16vw, 220px) minmax(0, 1fr);\n  background: var(--canvas); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden;\n}\n.explorer .inbox { border: 0; border-radius: 0; }\n.explorer .story-list { background: var(--canvas); }\n.explorer .list-header { border: 0; padding: 18px 18px 8px; }\n.explorer .list-header h2 { font-size: 23px; }\n.explorer .list-header span { font: 12px var(--mono); }\n.explorer .filters {\n  min-width: 0; overflow: auto; max-height: max(360px, calc(100dvh - 72px));\n  padding: 20px 16px; border-inline-end: 1px solid var(--rule);\n}\n.filters summary { font-weight: 650; cursor: pointer; }\n.filters fieldset { border: 0; padding: 0; margin: 20px 0; }\n.filters legend, .source-filter {\n  color: var(--hnt-muted); font: 650 11px/1.6 system-ui, sans-serif;\n  text-transform: uppercase; letter-spacing: .075em;\n}\n.filters legend { margin-bottom: 6px; }\n.filters fieldset label {\n  display: flex; align-items: center; gap: 7px; border: 1px solid transparent;\n  border-radius: 6px; padding: 4px 6px; font-size: 13px; cursor: pointer;\n}\n.filters fieldset label:has(:checked) { background: var(--hnt-control); border-color: var(--rule); font-weight: 650; }\n.filters input { accent-color: var(--hnt-focus); margin: 0; width: 12px; height: 12px; }\n.filters small { margin-inline-start: auto; color: var(--hnt-muted); font: 11px var(--mono); }\n.explorer :is(select, input[type=search], .clear-filters) {\n  border: 1px solid var(--rule); background: var(--hnt-control); color: var(--hnt-text);\n  border-radius: 7px; font: 13px system-ui, sans-serif; padding: 7px 9px;\n}\n.source-filter select { display: block; width: 100%; margin-top: 5px; }\n.clear-filters { margin-top: 14px; cursor: pointer; }\n.clear-filters:disabled { opacity: .5; cursor: default; }\n.explorer-toolbar { display: flex; flex-wrap: wrap; gap: 7px; padding: 2px 18px 10px; }\n.explorer-toolbar input { flex: 1 1 150px; min-width: 0; }\n.explorer-toolbar select { max-width: 100%; }\n.explorer .story-rows {\n  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));\n  align-content: start; gap: 10px; padding: 4px 16px 16px;\n}\n.explorer .story-row {\n  display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: var(--row-padding) 15px;\n  background: var(--hnt-control); border: 1px solid var(--rule); border-radius: 10px;\n}\n.explorer .story-row:is(:hover, [aria-current=true]) { border-color: var(--hnt-focus); }\n.explorer .story-row[aria-current=true] { box-shadow: inset 3px 0 var(--hnt-focus); }\n.explorer .story-source { margin: 0; font: 12px var(--mono); overflow-wrap: anywhere; }\n.explorer .story-kind {\n  display: inline; white-space: nowrap; margin-inline-start: auto; padding: 2px 5px;\n  background: var(--canvas); color: var(--hnt-muted); border-radius: 4px; font-size: 10px;\n}\n.explorer .story-kind:is([data-kind="Show HN"], [data-kind="Ask HN"]) {\n  color: var(--hnt-focus); background: color-mix(in srgb, var(--hnt-focus) 10%, var(--hnt-control));\n}\n.explorer .story-meta { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: auto; font: 11px/1.5 var(--mono); }\n.explorer .empty-results { color: var(--hnt-muted); margin: 12px 2px; }\n.explorer .back { display: inline; }\n@media (max-width: 860px) {\n  .explorer { display: block; }\n  .explorer .filters { padding: 8px 14px; border: 0; border-bottom: 1px solid var(--rule); max-height: 36dvh; }\n  .explorer .filters fieldset { margin: 10px 0; }\n  .explorer:has(.reading) .filters { display: none; }\n  .explorer .inbox { height: calc(100dvh - 112px); }\n  .explorer:has(.filters[open]) .inbox:not(.reading) { height: 57dvh; }\n}\n';
 
   // src/inbox.css
   var inbox_default = `:host {
@@ -2250,7 +2349,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     host.id = "hnt-inbox";
     const shadow = host.attachShadow({ mode: "open" });
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(inbox_default + favicon_default + shortcut_help_default);
+    sheet.replaceSync(inbox_default + story_explorer_default + favicon_default + shortcut_help_default);
     const custom = new CSSStyleSheet();
     shadow.adoptedStyleSheets = [sheet, custom];
     const inbox = labeled("div", "inbox");
@@ -2273,45 +2372,88 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     pane.append(toolbar, status);
     const splitter = inboxDivider(inbox);
     inbox.append(list, splitter.divider, pane);
-    shadow.append(inbox);
+    const shell = element("div");
+    shadow.append(shell);
+    shell.append(inbox);
     const stories = rows.flatMap((row) => {
-      const title = row.querySelector(".titleline > a[href]");
-      if (!title || !/^\d+$/.test(row.id)) return [];
+      const title2 = row.querySelector(".titleline > a[href]");
+      if (!title2 || !/^\d+$/.test(row.id)) return [];
       const meta = row.nextElementSibling?.querySelector(".subtext");
       const anchor = link("", "/item?id=" + row.id);
       anchor.className = "story-row";
-      const source = labeled("span", "story-source", title.hostname.replace(/^www\./, ""));
+      const source = labeled("span", "story-source", title2.hostname.replace(/^www\./, ""));
       const counts = [...meta?.querySelectorAll("a") || []].find((a) => /comments?$|^discuss$/i.test(a.textContent.trim()));
       const detail = [meta?.querySelector(".score"), counts, meta?.querySelector(".age")].filter(Boolean).map((node) => node.textContent.trim()).join(" · ");
-      const headline = labeled("span", "story-title", title.textContent.trim());
+      const headline = labeled("span", "story-title", title2.textContent.trim());
       anchor.append(source, headline, labeled("span", "story-meta", detail));
       storyRows.append(anchor);
-      return [{ anchor, headline, url: new URL(title.href), title: title.textContent.trim() }];
+      const name = title2.textContent.trim();
+      const author = meta?.querySelector(profileLink)?.textContent.trim() || "";
+      const kind = /^Ask HN:/i.test(name) ? "Ask HN" : /^Show HN:/i.test(name) ? "Show HN" : location.pathname === "/jobs" || !author && !meta?.querySelector(".score") ? "Job" : "Article";
+      const points = parseInt(meta?.querySelector(".score")?.textContent || "0", 10);
+      const comments = parseInt(counts?.textContent.replaceAll(",", "") || "0", 10) || 0;
+      const category = labeled("small", "story-kind", kind);
+      category.dataset.kind = kind;
+      source.append(category);
+      return [{ anchor, headline, title: name, url: new URL(title2.href), author, kind, points, comments }];
     });
     if (!stories.length) return;
-    heading.append(element("h2", "Story inbox"), element("span", stories.length + " stories"));
+    const title = element("h2", "Story inbox");
+    const total = element("span");
+    total.setAttribute("role", "status");
+    heading.append(title, total);
     list.append(paging.pager);
     const narrow = matchMedia("(max-width: 860px)");
     let active;
     let frame;
+    let visible = stories;
+    const empty = labeled("p", "empty-results", "No stories match these filters.");
+    const explorer = storyExplorer(stories, (matches) => {
+      visible = matches;
+      storyRows.replaceChildren(...matches.map((story) => story.anchor));
+      if (!matches.length) storyRows.append(empty);
+      total.textContent = matches.length + " of " + stories.length + " stories";
+      if (active && !matches.some((story) => story.anchor === active)) {
+        inbox.classList.remove("reading");
+        inbox.classList.add("list-only");
+      }
+    });
+    explorer.search.addEventListener("keydown", (event) => {
+      if (settings.inboxKeys && event.key === "ArrowDown" && visible.length && !event.isComposing) {
+        event.preventDefault();
+        visible[0].anchor.focus();
+      }
+    });
+    shell.prepend(explorer.rail);
+    heading.after(explorer.toolbar);
     function returnToList() {
       inbox.classList.remove("reading");
       inbox.classList.add("list-only");
-      (active || stories[0].anchor).focus();
+      (visible.find((story) => story.anchor === active)?.anchor || visible[0]?.anchor || explorer.search).focus();
     }
     const shortcuts = setupInboxShortcuts(host, shadow, {
       move(step, keepReading) {
-        const focused = stories.findIndex((story2) => story2.anchor === shadow.activeElement);
-        const current = focused >= 0 ? focused : stories.findIndex((story2) => story2.anchor === active);
-        const story = stories[Math.max(0, Math.min(stories.length - 1, current + step))];
+        if (!visible.length) return;
+        const focused = visible.findIndex((story2) => story2.anchor === shadow.activeElement);
+        const current = focused >= 0 ? focused : visible.findIndex((story2) => story2.anchor === active);
+        const story = visible[Math.max(0, Math.min(visible.length - 1, current + step))];
+        if (settings.layout === "explorer" && !inbox.classList.contains("reading")) {
+          story.anchor.focus();
+          return;
+        }
         select(story, keepReading || narrow.matches);
         if (!keepReading && !narrow.matches) story.anchor.focus({ preventScroll: true });
         story.anchor.scrollIntoView({ block: "nearest" });
       },
       read(row) {
-        select(stories.find((story) => story.anchor === (row || active)) || stories[0], true);
+        const story = visible.find((story2) => story2.anchor === (row || active)) || visible[0];
+        if (story) select(story, true);
       },
       returnToList,
+      search() {
+        if (narrow.matches) returnToList();
+        explorer.search.focus();
+      },
       page: paging.go
     });
     heading.insertBefore(shortcuts.trigger, heading.lastChild);
@@ -2366,10 +2508,14 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     }
     back.addEventListener("click", returnToList);
     narrow.addEventListener("change", () => {
-      if (host.isConnected && !narrow.matches && !frame) select(stories[0]);
+      if (host.isConnected && settings.layout === "inbox" && !narrow.matches && !frame) select(stories[0]);
     });
+    let previousLayout = "";
     return () => {
-      const enabled = settings.layout === "inbox";
+      const isExplorer = settings.layout === "explorer";
+      const changed = previousLayout !== settings.layout;
+      previousLayout = settings.layout;
+      const enabled = settings.layout !== "classic";
       shortcuts.refresh();
       document.documentElement.classList.toggle("hnt-inbox-page", enabled);
       table.classList.toggle("hnt-original-list", enabled);
@@ -2383,11 +2529,30 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
         table.before(host);
         inbox.classList.remove("reading");
       }
+      shell.classList.toggle("explorer", isExplorer);
+      explorer.rail.hidden = explorer.toolbar.hidden = !isExplorer;
+      title.textContent = isExplorer ? "Stories" : "Story inbox";
+      list.setAttribute("aria-label", isExplorer ? "Story explorer" : "Story inbox");
+      if (isExplorer) {
+        if (changed) {
+          inbox.classList.remove("reading");
+          inbox.classList.add("list-only");
+        }
+        explorer.refresh();
+      } else {
+        if (changed) {
+          visible = stories;
+          storyRows.replaceChildren(...stories.map((story) => story.anchor));
+          inbox.classList.remove("list-only");
+          if (frame && !narrow.matches) inbox.classList.add("reading");
+        }
+        total.textContent = stories.length + " stories";
+      }
       custom.replaceSync(settings.inboxCSS);
       splitter.refresh();
       host.style.setProperty("--row-padding", settings.inboxDensity === "compact" ? "7px" : "13px");
       for (const story of stories) updateFavicon(story.headline, story.url);
-      if (!narrow.matches && !frame) select(stories.find((story) => active === story.anchor) || stories[0]);
+      if (!isExplorer && !narrow.matches && !frame) select(stories.find((story) => active === story.anchor) || stories[0]);
     };
   }
 
@@ -2621,7 +2786,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       const storyTitle = row.querySelector(".titleline > a")?.textContent || "Comments";
       anchors.set(row.id, anchor);
       const enter = () => {
-        if (!settings.commentPeek || settings.layout === "inbox") return;
+        if (!settings.commentPeek || settings.layout !== "classic") return;
         clearTimeout(closeTimer);
         if (active === anchor) return;
         close();
