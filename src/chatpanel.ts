@@ -1,9 +1,12 @@
 import { readCompletion } from './chat-stream.js';
 import { untilAborted } from './abort.js';
+import { defaultGateway } from './gateway-url.js';
 
-const gateway = 'http://127.0.0.1:4320';
-const pairingKey = 'chatpanel-pairing';
 const completions = '/v1/chat/completions';
+
+function pairingKey(gateway: string) {
+  return gateway === defaultGateway ? 'chatpanel-pairing' : 'chatpanel-pairing:' + gateway;
+}
 
 export interface Message { role: 'system' | 'user' | 'assistant'; content: string }
 interface Model { id: string; available?: boolean; endpoints?: string[]; provider_type?: string }
@@ -14,9 +17,9 @@ function accessError(path: string, response: unknown, hasToken: boolean) {
     if (typeof error === 'string') {
       if (error.startsWith('wrong pairing code')) return 'The code did not match. Paste the latest code from chatpanel-gateway pair.';
       if (error.startsWith('pairing code expired')) return 'The pairing code expired. Run chatpanel-gateway pair for a fresh code.';
-      if (error.startsWith('no pairing code is active')) return 'No active pairing code. Run chatpanel-gateway pair on this computer and paste the new code here.';
+      if (error.startsWith('no pairing code is active')) return 'No active pairing code. Run chatpanel-gateway pair on the gateway host and paste the new code here.';
     }
-    return 'ChatPanel rejected the pairing code. Generate a fresh code on this computer and try again.';
+    return 'ChatPanel rejected the pairing code. Generate a fresh code on the gateway host and try again.';
   }
   if (path === '/whoami') return 'The code was accepted, but the gateway could not verify the browser credential.';
   if (typeof error === 'object' && error?.code === 'agent_lane_token_required') {
@@ -26,7 +29,7 @@ function accessError(path: string, response: unknown, hasToken: boolean) {
   return 'ChatPanel denied this request. Check access for the selected model or agent in ChatPanel.';
 }
 
-async function request<T>(path: string, signal: AbortSignal, body?: object, token?: string, onDelta?: (text: string) => void) {
+async function request<T>(gateway: string, path: string, signal: AbortSignal, body?: object, token?: string, onDelta?: (text: string) => void) {
   if (typeof GM === 'undefined' || !GM.xmlHttpRequest) throw new Error('Open this discussion with the userscript enabled in Tampermonkey.');
   signal.throwIfAborted();
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -65,12 +68,12 @@ async function request<T>(path: string, signal: AbortSignal, body?: object, toke
     if (status === 401 || status === 403) throw new Error(accessError(path, response, !!token));
     if (status < 200 || status >= 300) throw new Error(status
       ? 'ChatPanel returned HTTP ' + status + '. Check the selected model and gateway, then try again.'
-      : 'Start the ChatPanel desktop app or local gateway and allow Tampermonkey to access 127.0.0.1.');
+      : 'Could not connect to ' + gateway + '. Check the gateway URL and Tampermonkey permission.');
     return response as T;
   } catch (error) {
     if (controller.signal.aborted) throw controller.signal.reason;
     if (error instanceof Error) throw error;
-    throw new Error('Could not reach ChatPanel. Start its local gateway and allow Tampermonkey to access 127.0.0.1.');
+    throw new Error('Could not reach ' + gateway + '. Check the gateway URL and Tampermonkey permission.');
   } finally {
     clearTimeout(timeout);
     signal.removeEventListener('abort', abort);
@@ -79,31 +82,31 @@ async function request<T>(path: string, signal: AbortSignal, body?: object, toke
   }
 }
 
-export async function listModels(signal: AbortSignal) {
-  const result = await request<{ data: Model[] }>('/v1/models', signal);
+export async function listModels(gateway: string, signal: AbortSignal) {
+  const result = await request<{ data: Model[] }>(gateway, '/v1/models', signal, undefined, await pairedToken(gateway));
   if (!Array.isArray(result?.data)) throw new Error('The gateway returned an invalid model list.');
   return result.data.filter(m => typeof m?.id === 'string' && m.id && m.available !== false &&
     (!m.endpoints || m.endpoints.includes(completions)));
 }
 
-export function pairedToken() { return GM.getValue(pairingKey, ''); }
-export function forgetPairing() { return GM.deleteValue(pairingKey); }
-export async function pair(input: string, signal: AbortSignal) {
+export function pairedToken(gateway: string) { return GM.getValue(pairingKey(gateway), ''); }
+export function forgetPairing(gateway: string) { return GM.deleteValue(pairingKey(gateway)); }
+export async function pair(gateway: string, input: string, signal: AbortSignal) {
   // The CLI prints "Pairing code: 123-456   (one use, expires in 5 minutes)".
   const match = input.trim().match(/^(?:Pairing code:\s*)?(\d{3})[- ]?(\d{3})(?:\s+\(one use, expires in 5 minutes\))?$/i);
   if (!match) throw new Error('Paste the six-digit CLI code, for example 123-456 or 123456.');
   const code = match[1] + match[2];
-  const result = await request<{ token?: string }>('/pair', signal, { code });
+  const result = await request<{ token?: string }>(gateway, '/pair', signal, { code });
   if (!result?.token || typeof result.token !== 'string') throw new Error('Pairing failed. Get a fresh six-digit code from ChatPanel.');
-  const identity = await request<{ paired?: boolean }>('/whoami', signal, {}, result.token);
+  const identity = await request<{ paired?: boolean }>(gateway, '/whoami', signal, {}, result.token);
   if (identity?.paired !== true) throw new Error('The gateway accepted the code but did not recognize the browser credential. Check the running gateway before pairing again.');
   signal.throwIfAborted();
-  await GM.setValue(pairingKey, result.token);
+  await GM.setValue(pairingKey(gateway), result.token);
 }
 
-export async function chat(model: string, messages: Message[], signal: AbortSignal, onDelta?: (text: string) => void) {
-  const response = await request<{ choices?: { message?: { content?: string } }[] }>(completions, signal,
-    { model, messages, stream: !!onDelta }, await pairedToken(), onDelta);
+export async function chat(gateway: string, model: string, messages: Message[], signal: AbortSignal, onDelta?: (text: string) => void) {
+  const response = await request<{ choices?: { message?: { content?: string } }[] }>(gateway, completions, signal,
+    { model, messages, stream: !!onDelta }, await pairedToken(gateway), onDelta);
   const answer = response?.choices?.[0]?.message?.content;
   if (typeof answer !== 'string' || !answer.trim()) throw new Error('ChatPanel returned an empty reply. Try another model.');
   return answer.trim();

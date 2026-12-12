@@ -54,6 +54,7 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
   const api = settings.summaryMode === 'chatpanel' ? undefined : browserChatAPI();
   const options = { expectedOutputs: [{ type: 'text', languages: ['en'] }] };
   const model = settings.chatPanelModel;
+  const gateway = settings.chatPanelGateway;
   const store = settings.rememberThreadChat && discussionHistory(new URL(location.href).searchParams.get('id'));
   let history: ChatTurn[] = [];
   const storageStatus = element('p');
@@ -121,7 +122,7 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
   }
   function providerHint() {
     return local ? 'Questions and discussion evidence stay on this device.' :
-      'Sends your question and selected discussion evidence to ' + model + ' through ChatPanel.';
+      'Sends your question and selected discussion evidence to ' + model + ' through ChatPanel at ' + gateway + '.';
   }
   section.addEventListener('toggle', async () => {
     if (!section.open || checked) return;
@@ -214,7 +215,7 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
           ? await readPrompt(session.promptStreaming(input, { signal }), signal, onDelta)
           : await session.prompt(input, { signal });
       } else {
-        answer = await chat(model, [
+        answer = await chat(gateway, model, [
           { role: 'system', content: instruction }, { role: 'user', content: JSON.stringify(context) }, ...recent, { role: 'user', content: prompt },
         ], signal, onDelta);
       }

@@ -1,3 +1,4 @@
+import { defaultGateway, gatewayURL } from './gateway-url.js';
 import { type Palette, type Palettes, validPalette, readPalettes } from './palette.js';
 
 export const storageKey = 'hn-tools-settings';
@@ -41,6 +42,7 @@ export const defaults = {
   threadChatLayout: 'split',
   summaryLength: 'medium',
   summaryMode: 'auto',
+  chatPanelGateway: defaultGateway,
   chatPanelModel: '',
   sharedLinks: true,
   sharedLinksNewTab: true,
@@ -123,6 +125,12 @@ export function normalizeSettings(saved?: Partial<Settings> | null): Settings {
       const width = Number(value);
       if (typeof value === 'string' && Number.isInteger(width) && width >= inboxWidthRange.min && width <= inboxWidthRange.max) {
         result[key] = String(width);
+      }
+      continue;
+    }
+    if (key === 'chatPanelGateway') {
+      if (typeof value === 'string') {
+        try { result[key] = gatewayURL(value); } catch { /* Use the local default for invalid stored settings. */ }
       }
       continue;
     }

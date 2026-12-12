@@ -1,9 +1,17 @@
+import { defaultGateway, gatewayURL } from './gateway-url.js';
 import { element } from './hn.js';
 import { forgetPairing, listModels, pair, pairedToken } from './chatpanel.js';
 
 export function chatPanelSettings(parent: HTMLElement, dialog: HTMLDialogElement) {
   const group = element('fieldset');
   group.append(element('legend', 'ChatPanel'));
+  const gateway = element('input');
+  gateway.type = 'url';
+  gateway.required = true;
+  gateway.spellcheck = false;
+  gateway.placeholder = defaultGateway;
+  const gatewayLabel = element('label', 'Gateway URL');
+  gatewayLabel.append(gateway);
   const model = element('select');
   model.id = 'hnt-chatpanel-model';
   const placeholder = new Option('Choose a model or agent', '');
@@ -14,21 +22,21 @@ export function chatPanelSettings(parent: HTMLElement, dialog: HTMLDialogElement
   controls.className = 'hnt-chat-controls';
   const status = element('p');
   status.setAttribute('role', 'status');
-  group.append(label, controls, status);
+  group.append(gatewayLabel, label, controls, status);
   parent.append(group);
 
   let active: AbortController | undefined;
   let agents = new Set<string>();
-  function action(text: string, task: (signal: AbortSignal) => Promise<void>) {
+  function action(text: string, task: (signal: AbortSignal, base: string) => Promise<void>) {
     const button = element('button', text);
     button.type = 'button';
     controls.append(button);
     button.addEventListener('click', async event => {
-      if (!event.isTrusted || active) return;
+      if (!event.isTrusted || active || !gateway.reportValidity()) return;
       const controller = new AbortController();
       active = controller;
       for (const control of controls.children) (control as HTMLButtonElement).disabled = true;
-      try { await task(controller.signal); }
+      try { await task(controller.signal, gatewayURL(gateway.value)); }
       catch (error) {
         if (!controller.signal.aborted) status.textContent = error instanceof Error ? error.message : 'ChatPanel request failed.';
       } finally {
@@ -49,9 +57,9 @@ export function chatPanelSettings(parent: HTMLElement, dialog: HTMLDialogElement
       ? 'To use this agent, run chatpanel-gateway pair and select Pair browser.'
       : '';
   }
-  action('Load models', async signal => {
+  action('Load models', async (signal, base) => {
     status.textContent = 'Loading ChatPanel models…';
-    const available = await listModels(signal);
+    const available = await listModels(base, signal);
     signal.throwIfAborted();
     const previous = model.value;
     model.replaceChildren(placeholder);
@@ -60,27 +68,48 @@ export function chatPanelSettings(parent: HTMLElement, dialog: HTMLDialogElement
     select(previous);
     status.textContent = available.length ? 'Choose a model or agent, then save changes.' : 'No chat models are available in the gateway.';
   });
-  action('Pair browser', async signal => {
-    const code = window.prompt('Paste the code from chatpanel-gateway pair. You can include the hyphen.')?.trim();
+  action('Pair browser', async (signal, base) => {
+    const code = window.prompt('Paste the code from chatpanel-gateway pair for ' + base + '. You can include the hyphen.')?.trim();
     if (!code) return;
     status.textContent = 'Verifying pairing with ChatPanel…';
-    await pair(code, signal);
+    await pair(base, code, signal);
+    signal.throwIfAborted();
     forget.hidden = false;
     status.textContent = 'This browser is paired with ChatPanel.';
   });
-  const forget = action('Forget pairing', async () => {
-    await forgetPairing();
+  const forget = action('Forget pairing', async (signal, base) => {
+    await forgetPairing(base);
+    signal.throwIfAborted();
     forget.hidden = true;
     status.textContent = 'Pairing removed from this browser.';
   });
   forget.hidden = true;
   model.addEventListener('change', hint);
   dialog.addEventListener('close', () => active?.abort());
-  return { group, model, fill(value: string) {
-    select(value);
-    hint();
-    if (typeof GM !== 'undefined' && typeof GM.getValue === 'function') {
-      void pairedToken().then(token => { forget.hidden = !token; }).catch(() => {});
+  let revision = 0;
+  function changeGateway(savedModel: string) {
+    const current = ++revision;
+    active?.abort();
+    model.replaceChildren(placeholder);
+    agents.clear();
+    select(savedModel);
+    forget.hidden = true;
+    status.textContent = '';
+    try {
+      const base = gatewayURL(gateway.value);
+      gateway.setCustomValidity('');
+      if (typeof GM !== 'undefined' && typeof GM.getValue === 'function') {
+        void pairedToken(base).then(token => {
+          if (current === revision) forget.hidden = !token;
+        }).catch(() => {});
+      }
+    } catch (error) {
+      gateway.setCustomValidity(error instanceof Error ? error.message : 'Enter a valid gateway URL.');
     }
+  }
+  gateway.addEventListener('input', () => changeGateway(''));
+  return { group, model, gateway, fill(base: string, savedModel: string) {
+    gateway.value = base;
+    changeGateway(savedModel);
   } };
 }

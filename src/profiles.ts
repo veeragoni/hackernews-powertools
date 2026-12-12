@@ -62,6 +62,7 @@ export function setupProfiles(container: HTMLElement, readDraft: () => Settings,
   });
 
   button('Save profile', () => {
+    if (name.form && !name.form.reportValidity()) return;
     const key = name.value.trim();
     if (!key || key === builtIn) {
       message.textContent = 'Enter a name for your profile. Thread reader is built in.';

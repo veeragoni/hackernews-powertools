@@ -113,6 +113,7 @@ export function setupSettings(refreshPage: () => void) {
   addField(tools, 'threadChatLayout', 'Discussion chat layout', choices.threadChatLayout);
   addField(tools, 'summaryMode', 'AI provider', choices.summaryMode);
   const chatPanel = chatPanelSettings(tools, dialog);
+  fields.set('chatPanelGateway', chatPanel.gateway);
   fields.set('chatPanelModel', chatPanel.model);
   addField(tools, 'summaryLength', 'AI summary length', choices.summaryLength);
   addField(tools, 'sharedLinks', 'Show shared links');
@@ -178,7 +179,7 @@ export function setupSettings(refreshPage: () => void) {
   }
 
   function fill(values: Settings) {
-    chatPanel.fill(values.chatPanelModel);
+    chatPanel.fill(values.chatPanelGateway, values.chatPanelModel);
     for (const [key, control] of fields) {
       if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = Boolean(values[key]);
       else control.value = String(values[key]);

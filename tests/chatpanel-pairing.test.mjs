@@ -3,7 +3,8 @@ import { afterEach, test } from 'node:test';
 import { build } from 'esbuild';
 
 const bundle = await build({ entryPoints: ['src/chatpanel.ts'], bundle: true, write: false, format: 'esm' });
-const { pair } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const local = 'http://127.0.0.1:4320';
+const { pair, pairedToken, forgetPairing, chat, listModels } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 
 function gateway(identity = { paired: true }, pairStatus = 200) {
   const calls = [];
@@ -18,6 +19,8 @@ function gateway(identity = { paired: true }, pairStatus = 200) {
         response: pairing ? (pairStatus === 200 ? { token: 'fixture' } : { error: 'pairing code expired — ask for a new one' }) : identity,
       });
     },
+    async getValue(key, fallback) { return saved.get(key) ?? fallback; },
+    async deleteValue(key) { saved.delete(key); },
     async setValue(key, value) { saved.set(key, value); },
   };
   return { calls, saved };
@@ -27,7 +30,7 @@ afterEach(() => { delete globalThis.GM; delete globalThis.window; });
 for (const input of ['012345', '012-345', 'Pairing code: 012-345   (one use, expires in 5 minutes)']) {
   test('pairs with ' + input, async () => {
     const { calls, saved } = gateway();
-    await pair(input, new AbortController().signal);
+    await pair(local, input, new AbortController().signal);
     assert.deepEqual(JSON.parse(calls[0].data), { code: '012345' });
     assert.equal(calls[1].url, 'http://127.0.0.1:4320/whoami');
     assert.equal(calls[1].headers.Authorization, 'Bearer fixture');
@@ -37,13 +40,13 @@ for (const input of ['012345', '012-345', 'Pairing code: 012-345   (one use, exp
 
 test('invalid input spends no gateway attempt', async () => {
   const { calls } = gateway();
-  await assert.rejects(pair('012-3456', new AbortController().signal), /six-digit/);
+  await assert.rejects(pair(local, '012-3456', new AbortController().signal), /six-digit/);
   assert.equal(calls.length, 0);
 });
 
 test('an expired code explains how to recover', async () => {
   const { calls, saved } = gateway(undefined, 403);
-  await assert.rejects(pair('012-345', new AbortController().signal), /expired/);
+  await assert.rejects(pair(local, '012-345', new AbortController().signal), /expired/);
   assert.equal(calls.length, 1);
   assert.equal(saved.size, 0);
 });
@@ -51,6 +54,48 @@ test('an expired code explains how to recover', async () => {
 test('an unverified credential does not replace the saved one', async () => {
   const { saved } = gateway({ paired: false });
   saved.set('chatpanel-pairing', 'previous-fixture');
-  await assert.rejects(pair('012345', new AbortController().signal), /did not recognize/);
+  await assert.rejects(pair(local, '012345', new AbortController().signal), /did not recognize/);
   assert.equal(saved.get('chatpanel-pairing'), 'previous-fixture');
+});
+
+test('remote model discovery, pairing and completions use the selected base path and its own token', async () => {
+  const base = 'https://gateway.example/hub';
+  const { calls, saved } = gateway();
+  const signal = new AbortController().signal;
+  saved.set('chatpanel-pairing', 'local-only');
+  await pair(base, '012345', signal);
+  assert.deepEqual(calls.map(c => c.url), [base + '/pair', base + '/whoami']);
+  assert.equal(calls[0].headers.Authorization, undefined);
+  globalThis.GM.xmlHttpRequest = async options => {
+    calls.push(options);
+    assert.equal(options.redirect, 'error');
+    const response = options.url.endsWith('/v1/models') ? { data: [{ id: 'remote' }] } :
+      { choices: [{ message: { content: 'ok' } }] };
+    return { status: 200, response };
+  };
+  assert.equal((await listModels(base, signal))[0].id, 'remote');
+  assert.equal(await chat(base, 'remote', [], signal), 'ok');
+  assert.equal(await chat(base, 'remote', [], signal, () => {}), 'ok');
+  for (const c of calls.slice(2)) {
+    assert.equal(c.headers.Authorization, 'Bearer fixture');
+    assert(c.url.startsWith(base + '/v1/'));
+  }
+  assert.equal(JSON.parse(calls.at(-1).data).stream, true);
+  await listModels('https://other.example', signal);
+  assert.equal(calls.at(-1).headers.Authorization, undefined);
+  await forgetPairing(base);
+  assert.equal(await pairedToken(base), '');
+  assert.equal(await pairedToken(local), 'local-only');
+});
+
+test('gateway addresses preserve proxy prefixes and reject embedded credentials, queries and insecure remote HTTP', async () => {
+  const bundle = await build({ entryPoints: ['src/gateway-url.ts'], bundle: true, write: false, format: 'esm' });
+  const { gatewayURL } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+  assert.equal(gatewayURL(' https://GATEWAY.example:443/prefix/ '), 'https://gateway.example/prefix');
+  assert.equal(gatewayURL(local + '/'), local);
+  assert.equal(gatewayURL('http://[::1]:5000/'), 'http://[::1]:5000');
+  for (const value of ['https://user:pass@gateway.example', 'https://gateway.example/?token=x', 'https://gateway.example/#token',
+    'http://127.0.0.1.example', 'file:///gateway', '//gateway.example', 'http://gateway.example']) {
+    assert.throws(() => gatewayURL(value));
+  }
 });

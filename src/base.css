@@ -422,7 +422,7 @@
   margin: 6px 0;
 }
 #hnt-settings .hnt-theme-actions input,
-#hnt-settings label > input[type="text"] {
+#hnt-settings label > input:is([type="text"], [type="url"]) {
   box-sizing: border-box;
   max-inline-size: 100%;
   padding: 5px 8px;
