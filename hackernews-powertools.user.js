@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.12.0
+// @version      1.12.1
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -661,6 +661,17 @@
 .hnt-inbox-frame #hnmain { width: 100%; min-width: 0; padding: 8px 12px; }
 .hnt-inbox-frame #hnmain > tbody > tr:first-child:has(.pagetop) { display: none; }
 #hnt-settings textarea { box-sizing: border-box; width: 62%; resize: vertical; font: 12px/1.4 monospace; }
+
+@media (max-width: 860px) {
+  #hnmain:has(#bigbox .athing.submission) {
+    width: 100%;
+    min-width: 0;
+  }
+  #hnmain:has(#bigbox .athing.submission) :is(.titleline, .pagetop) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
 `;
 
   // src/favicon.css
@@ -1856,7 +1867,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
 .splitter:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: -2px; }
 .inbox.resizing { user-select: none; cursor: col-resize; }
 .resizing iframe { pointer-events: none; }
-@media (max-width: 700px) {
+@media (max-width: 860px) {
   .splitter { display: none; }
   .inbox { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 76px); }
   .inbox:not(.reading) .discussion, .inbox.reading .story-list { display: none; }
@@ -1938,7 +1949,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     heading.append(element("h2", "Story inbox"), element("span", stories.length + " stories"));
     const paging = inboxPager(table);
     list.append(paging.pager);
-    const narrow = matchMedia("(max-width: 700px)");
+    const narrow = matchMedia("(max-width: 860px)");
     let active;
     let frame;
     function returnToList() {

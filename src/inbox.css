@@ -57,7 +57,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
 .splitter:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: -2px; }
 .inbox.resizing { user-select: none; cursor: col-resize; }
 .resizing iframe { pointer-events: none; }
-@media (max-width: 700px) {
+@media (max-width: 860px) {
   .splitter { display: none; }
   .inbox { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 76px); }
   .inbox:not(.reading) .discussion, .inbox.reading .story-list { display: none; }

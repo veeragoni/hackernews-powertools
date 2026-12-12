@@ -408,3 +408,14 @@
 .hnt-inbox-frame #hnmain { width: 100%; min-width: 0; padding: 8px 12px; }
 .hnt-inbox-frame #hnmain > tbody > tr:first-child:has(.pagetop) { display: none; }
 #hnt-settings textarea { box-sizing: border-box; width: 62%; resize: vertical; font: 12px/1.4 monospace; }
+
+@media (max-width: 860px) {
+  #hnmain:has(#bigbox .athing.submission) {
+    width: 100%;
+    min-width: 0;
+  }
+  #hnmain:has(#bigbox .athing.submission) :is(.titleline, .pagetop) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

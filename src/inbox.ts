@@ -72,7 +72,7 @@ export function setupInbox() {
   const paging = inboxPager(table);
   list.append(paging.pager);
 
-  const narrow = matchMedia('(max-width: 700px)');
+  const narrow = matchMedia('(max-width: 860px)');
   let active: HTMLAnchorElement | undefined;
   let frame: HTMLIFrameElement | undefined;
   function returnToList() {
