@@ -4,6 +4,7 @@ import { renderDiscussion } from './discussion.js';
 import { renderFavicons } from './favicons.js';
 import { storyListing } from './story-listing.js';
 import { setupClassicShortcuts } from './classic-shortcuts.js';
+import { setupDiscussionHomeShortcut } from './shortcuts.js';
 import { setupInbox } from './inbox.js';
 import { setupCommentPeek } from './hover-reader.js';
 import { setSettings, readSettings, storageKey } from './settings.js';
@@ -25,6 +26,7 @@ function setupPage() {
     document.documentElement.classList.add('hnt-inbox-frame');
   }
   setupSettings(refreshPage);
+  setupDiscussionHomeShortcut();
   peek = setupCommentPeek();
   const listing = storyListing();
   if (listing) {

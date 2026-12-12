@@ -27,11 +27,12 @@ export function setupClassicShortcuts({ rows, table, paging }: StoryListing, pee
   document.addEventListener('keydown', event => {
     if (settings.layout !== 'classic' || !settings.classicKeys) return;
     const target = shortcutTarget(event);
-    if (!target || target.closest('#hnt-comment-peek')) return;
+    if (!target) return;
+    const key = event.key.toLowerCase();
+    if (key !== 'h' && target.closest('#hnt-comment-peek')) return;
     const row = target.closest('tr');
     const index = row ? stories.findIndex(story => story.row === row || story.row.nextElementSibling === row) : -1;
     const story = stories[index];
-    const key = event.key.toLowerCase();
     const onTitle = target === story?.title;
     if (key === 'j' || key === 'k' || (onTitle && (key === 'arrowdown' || key === 'arrowup'))) {
       const step = key === 'j' || key === 'arrowdown' ? 1 : -1;

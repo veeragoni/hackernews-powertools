@@ -1,4 +1,5 @@
 import { element } from './hn.js';
+import { settings } from './settings.js';
 
 export function shortcutTarget(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey ||
@@ -7,6 +8,17 @@ export function shortcutTarget(event: KeyboardEvent) {
   if (!target.closest || target.ownerDocument.querySelector('dialog[open]') ||
       target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) return;
   return target;
+}
+
+export function setupDiscussionHomeShortcut() {
+  if (window !== window.top || location.pathname !== '/item') return;
+  document.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() !== 'h' || !shortcutTarget(event)) return;
+    const enabled = settings.layout === 'inbox' ? settings.inboxKeys : settings.classicKeys;
+    if (!enabled) return;
+    event.preventDefault();
+    if (!event.repeat) location.assign('/');
+  });
 }
 
 export function shortcutHelp(mode: string, bindings: string[][]) {

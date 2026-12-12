@@ -20,7 +20,7 @@ For a local checkout, run `python3 -m http.server 8000 --bind 127.0.0.1` in the 
 
 Press **J** to focus the first story. Use **J / K** or **↓ / ↑** to move between titles. **Enter** follows the focused link. With a story focused, **C** opens its HN discussion. On the front page, **P** opens the comment preview when available and **Esc** closes it.
 
-Use **[ / ]** for the previous or next story page and **H** for the front page. Press **?** or select **Shortcuts** in the HN header to see the keys. The classic and inbox layouts each have a keyboard shortcut toggle under **HN settings → Story layout**. Both preferences are saved in profiles.
+Use **[ / ]** for the previous or next story page and **H** to return to the front page from a story list, comment preview, or standalone HN discussion. If you are typing a reply, move focus out of the text box first. Press **?** or select **Shortcuts** in the HN header to see the keys. The classic and inbox layouts each have a keyboard shortcut toggle under **HN settings → Story layout**. Both preferences are saved in profiles.
 
 ## Use the story inbox
 

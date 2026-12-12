@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.13.0
+// @version      1.13.1
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -1693,6 +1693,16 @@
     if (!target.closest || target.ownerDocument.querySelector("dialog[open]") || target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) return;
     return target;
   }
+  function setupDiscussionHomeShortcut() {
+    if (window !== window.top || location.pathname !== "/item") return;
+    document.addEventListener("keydown", (event) => {
+      if (event.key.toLowerCase() !== "h" || !shortcutTarget(event)) return;
+      const enabled = settings.layout === "inbox" ? settings.inboxKeys : settings.classicKeys;
+      if (!enabled) return;
+      event.preventDefault();
+      if (!event.repeat) location.assign("/");
+    });
+  }
   function shortcutHelp(mode, bindings) {
     const trigger = element("button", "Shortcuts");
     trigger.className = "shortcut-trigger";
@@ -1737,11 +1747,12 @@
     document.addEventListener("keydown", (event) => {
       if (settings.layout !== "classic" || !settings.classicKeys) return;
       const target = shortcutTarget(event);
-      if (!target || target.closest("#hnt-comment-peek")) return;
+      if (!target) return;
+      const key = event.key.toLowerCase();
+      if (key !== "h" && target.closest("#hnt-comment-peek")) return;
       const row = target.closest("tr");
       const index = row ? stories.findIndex((story2) => story2.row === row || story2.row.nextElementSibling === row) : -1;
       const story = stories[index];
-      const key = event.key.toLowerCase();
       const onTitle = target === story?.title;
       if (key === "j" || key === "k" || onTitle && (key === "arrowdown" || key === "arrowup")) {
         const step = key === "j" || key === "arrowdown" ? 1 : -1;
@@ -2429,6 +2440,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       document.documentElement.classList.add("hnt-inbox-frame");
     }
     setupSettings(refreshPage);
+    setupDiscussionHomeShortcut();
     peek = setupCommentPeek();
     const listing = storyListing();
     if (listing) {
