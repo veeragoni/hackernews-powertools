@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
@@ -17,11 +17,23 @@ const bundle = await build({
   write: false,
 });
 const script = bundle.outputFiles[0].text;
+const version = metadata.match(/^\/\/ @version\s+(\d+(?:\.\d+)+)\s*$/m)?.[1];
+if (!version) throw new Error('Missing numeric userscript version in src/metadata.txt.');
+const releasePath = `releases/${version}/hackernews-powertools.user.js`;
+const release = new URL('docs/' + releasePath, root);
+const page = new URL('docs/index.html', root);
+const html = await readFile(page, 'utf8');
+const installButton = /(<a class="primary" data-install href=")[^"]+(">Install v)[\d.]+( in Tampermonkey)/;
+if (!installButton.test(html)) throw new Error('Missing install button in docs/index.html.');
+const updatedPage = html.replace(installButton, (_, before, label, after) => before + releasePath + label + version + after);
+
 if (process.argv.includes('--check')) {
-  if (await readFile(output, 'utf8') !== script) {
-    console.error('The userscript is out of date. Run npm run build.');
-    process.exitCode = 1;
+  for (const artifact of [output, release]) {
+    if (await readFile(artifact, 'utf8') !== script) throw new Error(artifact.pathname + ' is out of date. Run npm run build.');
   }
+  if (updatedPage !== html) throw new Error('The landing page install link is out of date. Run npm run build.');
 } else {
-  await writeFile(output, script);
+  await mkdir(new URL('.', release), { recursive: true });
+  await Promise.all([writeFile(output, script), writeFile(release, script)]);
+  if (updatedPage !== html) await writeFile(page, updatedPage);
 }

@@ -118,7 +118,7 @@ npm run build
 npm run check
 ```
 
-`npm run typecheck` checks types without writing files. `npm run check` also rebuilds in memory and fails if the committed userscript is stale. Commit the generated file with its source changes so raw installs receive the update.
+`npm run typecheck` checks types without writing files. `npm run check` also rebuilds in memory and fails if the committed userscript is stale. The build also publishes a copy under `docs/releases/<version>/` and updates the landing page install button. Bump `@version` for each release and commit both generated copies with the source changes.
 
 - [main.ts](src/main.ts) connects settings changes to the page.
 - [inbox.ts](src/inbox.ts) and [inbox.css](src/inbox.css) implement the split view. [hover-reader.ts](src/hover-reader.ts) and [discussion.ts](src/discussion.ts) implement the other readers.
