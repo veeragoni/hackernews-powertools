@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.14.2
+// @version      1.15.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.14.2
+// @version      1.15.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -165,6 +165,8 @@
     highlightOP: true,
     muteGreenNames: true,
     discussion: true,
+    threadSummary: true,
+    summaryLength: "medium",
     sharedLinks: true,
     sharedLinksNewTab: true,
     participantCount: true,
@@ -193,6 +195,7 @@
     readerWidth: [["800", "800 px"], ["1040", "1040 px"], ["1360", "1360 px"]],
     readerSize: [["14", "14 px"], ["16", "16 px"], ["18", "18 px"], ["20", "20 px"]],
     peekLength: [["full", "Full text"], ["180", "180 characters"], ["420", "420 characters"], ["800", "800 characters"]],
+    summaryLength: [["short", "Short"], ["medium", "Medium"], ["long", "Long"]],
     userSort: [
       ["most", "Most comments first"],
       ["least", "Fewest comments first"],
@@ -546,7 +549,8 @@
 #hn-tools-panel summary { cursor: pointer; font-weight: bold; }
 #hn-tools-panel a { text-decoration: underline; }
 #hn-tools-panel > details { margin: 8px 0 0; }
-#hn-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
+#hnt-thread-summary .hnt-summary-output { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 80ch; }
+#hnt-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
 #hn-tools-panel .hnt-shared-links li { margin-block: 5px; }
 #hn-discussion-tools ol { margin-top: 4px; }
 #hn-discussion-tools .hnt-timeline-controls { margin: 6px 0; }
@@ -1113,6 +1117,8 @@
     addField(authors, "muteGreenNames", "Use the normal link color for green usernames");
     const tools = group(form, "Hacker News tools");
     addField(tools, "discussion", "Show the Discussion Tools panel");
+    addField(tools, "threadSummary", "Show on-device thread summary");
+    addField(tools, "summaryLength", "AI summary length", choices.summaryLength);
     addField(tools, "sharedLinks", "Show shared links");
     addField(tools, "sharedLinksNewTab", "Open shared links and mentions in a new tab");
     addField(tools, "participantCount", "Show the distinct participant count");
@@ -1144,6 +1150,7 @@
     dialog.append(form);
     document.body.append(dialog);
     function updateDisabledFields() {
+      fields.get("summaryLength").disabled = !fields.get("threadSummary").checked;
       fields.get("sharedLinksNewTab").disabled = !fields.get("sharedLinks").checked;
       fields.get("classicKeys").disabled = fields.get("layout").value !== "classic";
       for (const key of ["inboxWidth", "inboxDensity", "inboxKeys", "inboxCSS"]) {
@@ -1202,7 +1209,125 @@
     }
   }
 
+  // src/thread-summary.ts
+  async function summarizeText(model, text, signal) {
+    signal.throwIfAborted();
+    if (text.length <= 16e3) {
+      try {
+        const summary = (await model.summarize(text, { signal })).trim();
+        if (!summary) throw new Error("Empty summary");
+        return summary;
+      } catch (error) {
+        if (error.name !== "QuotaExceededError" || text.length < 2) throw error;
+      }
+    }
+    const middle = Math.floor(text.length / 2);
+    const boundary = text.lastIndexOf("\n\n", middle);
+    const split = boundary > middle / 2 ? boundary : middle;
+    const first = await summarizeText(model, text.slice(0, split).trim(), signal);
+    const second = await summarizeText(model, text.slice(split).trim(), signal);
+    const combined = first + "\n\n" + second;
+    return combined.length >= text.length ? combined : summarizeText(model, combined, signal);
+  }
+  function addThreadSummary(tools, readThread) {
+    const api = globalThis.Summarizer;
+    const section = element("details");
+    section.id = "hnt-thread-summary";
+    section.open = settings.discussionOpen;
+    const generate = element("button", "Generate summary");
+    generate.type = "button";
+    generate.disabled = true;
+    const status = element("p");
+    status.setAttribute("role", "status");
+    const output = element("p");
+    output.className = "hnt-summary-output";
+    section.append(element("summary", "Thread summary"), status, generate, output);
+    tools.append(section);
+    const options = {
+      type: "key-points",
+      format: "plain-text",
+      length: settings.summaryLength,
+      sharedContext: "A Hacker News discussion. Summarize the main points and disagreements among commenters."
+    };
+    const unavailable = "Chrome’s on-device summarizer is unavailable in this browser or on this device.";
+    let checked = false;
+    async function checkAvailability() {
+      if (!section.open || checked) return;
+      checked = true;
+      status.textContent = "Checking Chrome’s on-device summarizer…";
+      try {
+        const state = await api?.availability(options);
+        if (!state || state === "unavailable") {
+          status.textContent = unavailable;
+          generate.hidden = true;
+          return;
+        }
+        status.textContent = state === "available" ? "Generate key points on this device." : "Chrome needs to download its AI model before generating a summary on this device.";
+        if (state === "downloadable") generate.textContent = "Download model and summarize";
+        generate.disabled = false;
+      } catch {
+        status.textContent = unavailable;
+        generate.hidden = true;
+      }
+    }
+    section.addEventListener("toggle", checkAvailability);
+    void checkAvailability();
+    let active;
+    function cancel() {
+      active?.abort();
+    }
+    generate.addEventListener("click", async () => {
+      if (!api) return;
+      if (active) {
+        cancel();
+        return;
+      }
+      const controller = new AbortController();
+      active = controller;
+      const { signal } = controller;
+      window.addEventListener("pagehide", cancel);
+      generate.textContent = "Cancel";
+      status.textContent = "Preparing Chrome’s on-device model…";
+      output.textContent = "";
+      let model;
+      try {
+        model = await api.create({ ...options, signal, monitor(m) {
+          m.addEventListener("downloadprogress", (event) => {
+            const percent = Math.round(event.loaded * 100);
+            status.textContent = "Downloading Chrome’s AI model… " + percent + "%";
+          });
+        } });
+        signal.throwIfAborted();
+        status.textContent = "Reading discussion pages…";
+        const canceled = new Promise((_, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+        const { comments, partial } = await Promise.race([readThread(), canceled]);
+        signal.throwIfAborted();
+        if (!comments.length) {
+          status.textContent = partial ? "Could not load comments to summarize. Try again." : "No comments to summarize yet.";
+          return;
+        }
+        const count = comments.length + (comments.length === 1 ? " comment" : " comments");
+        status.textContent = "Summarizing " + count + " on this device…";
+        const result = await summarizeText(model, comments.join("\n\n"), signal);
+        signal.throwIfAborted();
+        output.textContent = result;
+        status.textContent = "AI summary of " + count + "." + (partial ? " Some discussion pages could not be included." : "");
+      } catch {
+        status.textContent = signal.aborted ? "Summary canceled." : "Chrome could not generate this summary. Try again.";
+      } finally {
+        model?.destroy();
+        window.removeEventListener("pagehide", cancel);
+        active = void 0;
+        generate.textContent = "Generate summary";
+      }
+    });
+    return cancel;
+  }
+
   // src/discussion.ts
+  var cancelSummary;
   function makeBadge(text) {
     const badge = element("span", text);
     badge.className = "hn-op-badge hnt-owned-op";
@@ -1246,7 +1371,7 @@
     });
     return details;
   }
-  function collectThreadOverview(page, pageURL, participants, shared, seenComments, includeLinks) {
+  function collectThreadOverview(page, pageURL, participants, shared, seenComments, includeLinks, summaryComments) {
     function addAuthor(anchor) {
       if (!anchor) return;
       const account = new URL(anchor.getAttribute("href"), pageURL).searchParams.get("id");
@@ -1260,7 +1385,12 @@
       const body = row.querySelector(".commtext");
       if (!body || seenComments.has(row.id)) continue;
       seenComments.add(row.id);
-      addAuthor(row.querySelector(".comhead")?.querySelector(profileLink));
+      const author = row.querySelector(".comhead")?.querySelector(profileLink);
+      addAuthor(author);
+      if (summaryComments) {
+        const text = body.textContent.trim();
+        if (text) summaryComments.push((author?.textContent.trim() || "Commenter") + ": " + text);
+      }
       if (!includeLinks) continue;
       for (const anchor of body.querySelectorAll("a[href]")) {
         const url = URL.parse(anchor.getAttribute("href"), pageURL);
@@ -1272,7 +1402,8 @@
     }
   }
   function addThreadOverview(tools) {
-    if (!settings.participantCount && !settings.sharedLinks) return;
+    if (!settings.participantCount && !settings.sharedLinks && !settings.threadSummary) return;
+    const summaryComments = settings.threadSummary ? [] : void 0;
     const showLinks = settings.sharedLinks;
     const participants = /* @__PURE__ */ new Set();
     const shared = /* @__PURE__ */ new Map();
@@ -1322,11 +1453,24 @@
       if (!shared.size) items.append(element("li", "No shared links found in comments."));
       list.replaceChildren(items);
     }
-    collectThreadOverview(document, currentURL, participants, shared, seenComments, showLinks);
+    collectThreadOverview(document, currentURL, participants, shared, seenComments, showLinks, summaryComments);
     let partial = Boolean(next);
     renderOverview(partial);
     links.addEventListener("toggle", () => renderOverview(partial));
-    if (!next) return;
+    let loading;
+    function loadPages() {
+      if (next) loading ??= loadRemainingPages().finally(() => {
+        loading = void 0;
+      });
+      return loading;
+    }
+    if (summaryComments && (summaryComments.length || next)) {
+      cancelSummary = addThreadSummary(tools, async () => {
+        await loadPages();
+        return { comments: summaryComments, partial: Boolean(next) };
+      });
+    }
+    if (!next || !showLinks && !settings.participantCount) return;
     status.textContent = "Counting participants and links across comment pages…";
     status.hidden = false;
     async function loadRemainingPages() {
@@ -1343,7 +1487,7 @@
           const page = new DOMParser().parseFromString(await response.text(), "text/html");
           if (!tools.isConnected) return;
           if (!page.querySelector("#hnmain .comment-tree")) throw new Error("Comment table missing");
-          collectThreadOverview(page, pageURL, participants, shared, seenComments, showLinks);
+          collectThreadOverview(page, pageURL, participants, shared, seenComments, showLinks, summaryComments);
           next = nextCommentPage(page, pageURL);
           if (next?.href === currentURL.href) next = nextCommentPage(document, currentURL);
           renderOverview(Boolean(next));
@@ -1356,12 +1500,16 @@
       status.textContent = partial ? "Some comment pages could not be included. The totals are partial." : "";
       renderOverview(partial);
     }
-    queueMicrotask(loadRemainingPages);
+    queueMicrotask(() => {
+      void loadPages();
+    });
   }
   function renderDiscussion() {
     if (location.pathname !== "/item") return;
     const main = document.querySelector("#hnmain");
     if (!main) return;
+    cancelSummary?.();
+    cancelSummary = void 0;
     document.getElementById("hn-tools-panel")?.remove();
     for (const badge of main.querySelectorAll(".hnt-owned-op")) badge.remove();
     const submission = main.querySelector(".fatitem");
@@ -1409,7 +1557,7 @@
         users.set(author.href, user);
       }
     }
-    if (!settings.participantCount && !settings.sharedLinks && (!settings.discussion || !comments.length)) return;
+    if (!settings.threadSummary && !settings.participantCount && !settings.sharedLinks && (!settings.discussion || !comments.length)) return;
     const tools = element("details");
     tools.id = "hn-tools-panel";
     tools.open = true;

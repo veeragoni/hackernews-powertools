@@ -57,6 +57,12 @@ Enable **Start with the panel expanded** to open Discussion tools and Shared lin
 
 In **Hacker News tools → Shared links**, selecting a URL or **View a mention** opens it in a new tab so you can keep reading. Change this under **HN settings → Hacker News tools → Open shared links and mentions in a new tab**.
 
+## Summarize a discussion on your device
+
+Open **Hacker News tools → Thread summary** and select **Generate summary**. On first use, Chrome may offer **Download model and summarize**. The model reads the published comments, including replies across HN pages, and generates key points locally. The result shows how many comments it covers and flags incomplete pagination. You can cancel a summary in progress.
+
+Under **HN settings → Hacker News tools**, you can hide the summary or choose its length. These preferences travel with your profile. Availability depends on Chrome and your device. [Chrome Summarizer API and device requirements](https://developer.chrome.com/docs/ai/summarizer-api)
+
 ## Save, switch, and share profiles
 
 A profile stores the reading and discussion settings, favicon preferences, and Theme Studio palettes together. Open **HN settings → Profiles** to manage them.

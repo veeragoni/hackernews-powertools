@@ -291,7 +291,8 @@
 #hn-tools-panel summary { cursor: pointer; font-weight: bold; }
 #hn-tools-panel a { text-decoration: underline; }
 #hn-tools-panel > details { margin: 8px 0 0; }
-#hn-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
+#hnt-thread-summary .hnt-summary-output { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 80ch; }
+#hnt-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
 #hn-tools-panel .hnt-shared-links li { margin-block: 5px; }
 #hn-discussion-tools ol { margin-top: 4px; }
 #hn-discussion-tools .hnt-timeline-controls { margin: 6px 0; }
