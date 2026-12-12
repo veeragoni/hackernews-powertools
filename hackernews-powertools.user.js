@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.20.0
+// @version      1.21.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -182,6 +182,7 @@
     discussion: true,
     threadSummary: true,
     threadChat: true,
+    threadChatLayout: "split",
     summaryLength: "medium",
     summaryMode: "auto",
     chatPanelModel: "",
@@ -216,6 +217,7 @@
     readerWidth: [["800", "800 px"], ["1040", "1040 px"], ["1360", "1360 px"]],
     readerSize: [["14", "14 px"], ["16", "16 px"], ["18", "18 px"], ["20", "20 px"]],
     peekLength: [["full", "Full text"], ["180", "180 characters"], ["420", "420 characters"], ["800", "800 characters"]],
+    threadChatLayout: [["split", "Chat on the right"], ["inline", "Chat below tools"]],
     summaryMode: [["auto", "Automatic"], ["browser", "Browser AI only"], ["chatpanel", "ChatPanel"]],
     summaryLength: [["short", "Short"], ["medium", "Medium"], ["long", "Long"]],
     userSort: [
@@ -574,7 +576,30 @@
 }
 #hn-tools-panel summary { cursor: pointer; font-weight: bold; }
 #hn-tools-panel a { text-decoration: underline; }
-#hn-tools-panel > details { margin: 8px 0 0; }
+#hn-tools-panel { container: hn-tools / inline-size; }
+#hn-tools-panel .hnt-tools-overview > details { margin-block-start: 8px; }
+.hnt-tools-overview { min-width: 0; overflow-wrap: anywhere; }
+#hnt-thread-chat { min-width: 0; margin-top: 10px; border: 1px solid var(--hnt-border); border-radius: 9px; background: var(--hnt-control); color: var(--hnt-text); }
+#hnt-thread-chat > summary { padding: 9px 12px; }
+#hnt-thread-chat[open] > summary { border-bottom: 1px solid var(--hnt-border); }
+#hnt-thread-chat .hnt-chat-starters:not([hidden]) { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 12px 0; }
+#hnt-thread-chat button { font: inherit; cursor: pointer; padding: 5px 9px; border-radius: 6px; border: 1px solid var(--hnt-border); background: var(--hnt-control); color: var(--hnt-text); }
+#hnt-thread-chat button:disabled { opacity: .55; cursor: default; }
+#hnt-thread-chat .hnt-chat-composer { padding: 10px 12px; }
+#hnt-thread-chat .hnt-chat-composer [role=status] { color: var(--hnt-muted); font-size: .93em; margin: 6px 0 0; }
+#hnt-thread-chat .hnt-chat-composer textarea { resize: vertical; border-radius: 6px; color: var(--hnt-text); background: var(--hnt-panel); border: 1px solid var(--hnt-border); }
+#hnt-thread-chat .hnt-chat-transcript:not(:empty) { padding: 10px 12px; border-bottom: 1px solid var(--hnt-border); }
+#hnt-thread-chat .hnt-chat-question, #hnt-thread-chat .hnt-chat-answer { width: fit-content; max-width: 94%; box-sizing: border-box; overflow-wrap: anywhere; }
+#hnt-thread-chat .hnt-chat-question { margin-inline-start: auto; border-radius: 10px 10px 2px 10px; background: var(--hnt-op-bg); padding: 7px 12px; }
+#hnt-thread-chat .hnt-chat-question p { margin: 3px 0 0; white-space: pre-wrap; }
+#hnt-thread-chat article > div > strong { font-size: .88em; color: var(--hnt-muted); }
+#hnt-thread-chat .hnt-chat-answer { margin-block: 8px; padding-inline-start: 10px; border-inline-start: 2px solid var(--hnt-border); }
+@container hn-tools (min-width: 700px) {
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> #hnt-thread-chat):has(.hnt-tools-overview > :not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 8px; }
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> #hnt-thread-chat) > .hnt-tools-overview { max-height: 70vh; overflow: auto; }
+  #hn-tools-panel[data-chat-layout="split"] #hnt-thread-chat { margin-top: 0; }
+}
+
 #hn-tools-panel .hnt-summary-output { overflow-wrap: anywhere; max-width: 80ch; }
 #hn-tools-panel .hnt-summary-output :is(p, ul, ol, blockquote, pre, table) { margin-block: .65em; }
 #hn-tools-panel .hnt-summary-output li + li { margin-top: .35em; }
@@ -584,10 +609,10 @@
 #hn-tools-panel .hnt-summary-output code { background: var(--hnt-control); padding: .05em .2em; }
 #hn-tools-panel .hnt-summary-output table { display: block; overflow-x: auto; border-collapse: collapse; }
 #hn-tools-panel .hnt-summary-output :is(th, td) { border: 1px solid var(--hnt-border); padding: .3em .5em; }
-#hnt-thread-chat textarea { margin-block: .7em .4em; display: block; box-sizing: border-box; width: min(100%, 72ch); padding: .5em; font: inherit; }
+#hnt-thread-chat textarea { margin-block: .7em .4em; display: block; box-sizing: border-box; width: 100%; padding: .5em; font: inherit; }
 #hnt-thread-chat .hnt-chat-actions { display: flex; flex-wrap: wrap; gap: .5em; }
 #hnt-thread-chat .hnt-chat-transcript { max-height: 55vh; overflow-y: auto; }
-#hnt-thread-chat article { padding-block: .8em; border-bottom: 1px solid var(--hnt-border); }
+#hnt-thread-chat article + article { margin-top: 14px; }
 #hnt-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
 #hn-tools-panel .hnt-shared-links li { margin-block: 5px; }
 #hn-discussion-tools ol { margin-top: 4px; }
@@ -1362,6 +1387,7 @@
     addField(tools, "discussion", "Show the Discussion Tools panel");
     addField(tools, "threadSummary", "Show thread summary");
     addField(tools, "threadChat", "Show discussion chat");
+    addField(tools, "threadChatLayout", "Discussion chat layout", choices.threadChatLayout);
     addField(tools, "summaryMode", "AI provider", choices.summaryMode);
     const chatPanel = chatPanelSettings(tools, dialog);
     fields.set("chatPanelModel", chatPanel.model);
@@ -1398,7 +1424,9 @@
     document.body.append(dialog);
     function updateDisabledFields() {
       const summaryEnabled = fields.get("threadSummary").checked;
-      const aiEnabled = summaryEnabled || fields.get("threadChat").checked;
+      const chatEnabled = fields.get("threadChat").checked;
+      fields.get("threadChatLayout").disabled = !chatEnabled;
+      const aiEnabled = summaryEnabled || chatEnabled;
       fields.get("summaryLength").disabled = !summaryEnabled;
       fields.get("summaryMode").disabled = !aiEnabled;
       chatPanel.group.disabled = !aiEnabled || fields.get("summaryMode").value === "browser";
@@ -7045,14 +7073,17 @@
   function addThreadChat(tools, readThread, readSummary) {
     const section = element("details");
     section.id = "hnt-thread-chat";
+    section.open = settings.threadChatLayout === "split";
     const log = element("div");
     log.className = "hnt-chat-transcript";
+    log.setAttribute("role", "log");
+    log.setAttribute("aria-label", "Discussion conversation");
     const status = element("p");
     status.setAttribute("role", "status");
     const question = element("textarea");
     question.rows = 2;
     question.maxLength = 2e3;
-    question.placeholder = "What did the original poster say about the most active thread?";
+    question.placeholder = "Ask about this discussion…";
     question.setAttribute("aria-label", "Question about this discussion");
     const send = element("button", "Ask question");
     const clear = element("button", "Clear conversation");
@@ -7062,7 +7093,22 @@
     const actions = element("div");
     actions.className = "hnt-chat-actions";
     actions.append(send, clear, setup);
-    section.append(element("summary", "Chat with this discussion"), log, question, actions, status);
+    const composer = element("div");
+    composer.className = "hnt-chat-composer";
+    composer.append(question, actions, status);
+    const starters = element("div");
+    starters.className = "hnt-chat-starters";
+    for (const prompt of ["Which thread got the most replies?", "What did the original poster say?"]) {
+      const suggestion = element("button", prompt);
+      suggestion.type = "button";
+      suggestion.addEventListener("click", () => {
+        question.value = prompt;
+        sync();
+        question.focus();
+      });
+      starters.append(suggestion);
+    }
+    section.append(element("summary", "Chat with this discussion"), starters, log, composer);
     tools.append(section);
     const api = settings.summaryMode === "chatpanel" ? void 0 : browserChatAPI();
     const options = { expectedOutputs: [{ type: "text", languages: ["en"] }] };
@@ -7077,7 +7123,8 @@
     function sync() {
       send.disabled = !active && (!ready || !question.value.trim());
       send.textContent = active ? "Cancel" : "Ask question";
-      clear.hidden = !history.length;
+      clear.hidden = !log.childElementCount;
+      starters.hidden = !!log.childElementCount || !!question.value;
       clear.disabled = !!active;
     }
     function providerHint() {
@@ -7110,10 +7157,10 @@
       sync();
       question.focus();
     });
-    send.addEventListener("click", async (event) => {
+    async function submit(event) {
       if (!event.isTrusted || !ready) return;
       if (active) {
-        cancel();
+        if (event.type === "click") cancel();
         return;
       }
       const prompt = question.value.trim();
@@ -7121,6 +7168,20 @@
       active = new AbortController();
       const { signal } = active;
       window.addEventListener("pagehide", cancel);
+      const turn = element("article");
+      const sent = element("div");
+      sent.className = "hnt-chat-question";
+      sent.append(element("strong", "You"), element("p", prompt));
+      const reply = element("div");
+      reply.className = "hnt-chat-answer";
+      const result = element("div");
+      result.className = "hnt-summary-output";
+      result.textContent = "Waiting for a reply…";
+      reply.append(element("strong", local ? "On-device AI" : model), result);
+      turn.append(sent, reply);
+      log.append(turn);
+      log.scrollTop = log.scrollHeight;
+      question.value = "";
       sync();
       status.textContent = local ? "Preparing the on-device model…" : "Reading discussion evidence…";
       let session;
@@ -7141,18 +7202,15 @@
         ], signal);
         signal.throwIfAborted();
         if (!answer.trim()) throw new Error("The model returned an empty reply.");
-        const turn = element("article");
-        const result = element("div");
-        result.className = "hnt-summary-output";
+        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
         renderMarkdown(result, answer);
-        turn.append(element("strong", prompt), result);
-        log.append(turn);
-        log.scrollTop = log.scrollHeight;
+        if (atBottom) log.scrollTop = Math.min(log.scrollHeight, reply.offsetTop - log.offsetTop);
         history.push({ role: "user", content: prompt }, { role: "assistant", content: answer });
-        if (question.value.trim() === prompt) question.value = "";
         status.textContent = (local ? "On-device AI" : model) + " · " + evidence.excerpts.length + " comment excerpts from " + evidence.commentsCollected + " collected comments." + (data.partial ? " Some pages could not be included." : "");
       } catch (error2) {
         status.textContent = signal.aborted ? "Question canceled." : error2 instanceof Error ? error2.message : "Could not answer this question.";
+        result.textContent = signal.aborted ? "Canceled." : "No reply received.";
+        if (!question.value) question.value = prompt;
         if (!signal.aborted) setup.hidden = false;
       } finally {
         session?.destroy();
@@ -7160,7 +7218,15 @@
         active = void 0;
         sync();
       }
+    }
+    send.addEventListener("click", submit);
+    question.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+        event.preventDefault();
+        void submit(event);
+      }
     });
+    question.title = "Ctrl+Enter or ⌘+Enter to send";
     sync();
     return () => {
       disposed = true;
@@ -7441,7 +7507,7 @@
       }
     }
   }
-  function addThreadOverview(tools) {
+  function addThreadOverview(tools, workspace) {
     if (!settings.participantCount && !settings.sharedLinks && !settings.threadSummary && !settings.threadChat) return;
     const collectedComments = settings.threadSummary || settings.threadChat ? [] : void 0;
     const showLinks = settings.sharedLinks;
@@ -7524,7 +7590,7 @@
       const stopSummary = settings.threadSummary && addThreadSummary(tools, readThread, (text2) => {
         summary = text2;
       });
-      const stopChat = settings.threadChat && addThreadChat(tools, readThread, () => summary);
+      const stopChat = settings.threadChat && addThreadChat(workspace, readThread, () => summary);
       disposeDiscussionAI = () => {
         if (stopSummary) stopSummary();
         if (stopChat) stopChat();
@@ -7564,13 +7630,24 @@
       void loadPages();
     });
   }
+  var previousRenderKey = "";
   function renderDiscussion() {
     if (location.pathname !== "/item") return;
     const main = document.querySelector("#hnmain");
     if (!main) return;
+    const existing = document.getElementById("hn-tools-panel");
+    const { threadChatLayout, ...otherSettings } = settings;
+    const renderKey = JSON.stringify([location.href, otherSettings]);
+    if (existing && existing.dataset.chatLayout !== threadChatLayout && previousRenderKey === renderKey) {
+      existing.dataset.chatLayout = threadChatLayout;
+      const chat2 = existing.querySelector("#hnt-thread-chat");
+      if (chat2 && threadChatLayout === "split") chat2.open = true;
+      return;
+    }
+    previousRenderKey = renderKey;
     disposeDiscussionAI?.();
     disposeDiscussionAI = void 0;
-    document.getElementById("hn-tools-panel")?.remove();
+    existing?.remove();
     for (const badge of main.querySelectorAll(".hnt-owned-op")) badge.remove();
     const submission = main.querySelector(".fatitem");
     const op = submission?.querySelector(".titleline") ? submission.querySelector(`:is(.subtext, .subline) :is(${profileLink})`) : null;
@@ -7622,8 +7699,15 @@
     tools.id = "hn-tools-panel";
     tools.open = true;
     tools.append(element("summary", "Hacker News tools"));
+    tools.dataset.chatLayout = threadChatLayout;
+    const workspace = element("div");
+    workspace.className = "hnt-tools-workspace";
+    const overview = element("div");
+    overview.className = "hnt-tools-overview";
+    workspace.append(overview);
+    tools.append(workspace);
     tree.before(tools);
-    addThreadOverview(tools);
+    addThreadOverview(overview, workspace);
     if (!settings.discussion || !comments.length) return;
     const panel = element("details");
     panel.id = "hn-discussion-tools";
@@ -7734,7 +7818,7 @@
     if (!settings.users && !settings.threads && !settings.timeline) {
       panel.append(element("p", "Turn on a discussion tool in HN settings."));
     }
-    tools.append(panel);
+    overview.append(panel);
   }
 
   // src/favicons.ts

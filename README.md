@@ -83,6 +83,10 @@ For a coding agent, run `chatpanel-gateway pair` on the computer running your br
 
 Summaries and chat replies render Markdown, including headings, lists, links, tables and code. Open **Hacker News tools → Chat with this discussion** to ask a question, even before generating a summary. Try “Which thread has the most replies, and what did the OP say about it?” Follow the comment citations to check the answer.
 
+On wide screens, **Chat with this discussion** opens on the right of **Hacker News tools**. Shared links, the summary and rankings appear on the left. Questions and answers alternate in the chat pane. Send a follow-up with **Ask question**, **Ctrl+Enter** or **⌘+Enter**. On a narrow screen or inside a narrow inbox pane, chat stacks below the tools. To keep that arrangement on desktop, choose **HN settings → Hacker News tools → Discussion chat layout → Chat below tools**.
+
+![A question and answer beside the links and rankings on the original Dropbox discussion](docs/screenshots/discussion-chat.png)
+
 Chat uses the published discussion already collected by Power Tools. It includes the submitter, reply relationships, thread and commenter rankings, shared links and selected comment excerpts. In Story Explorer’s graph view, it also includes the selected story’s visible group. For long discussions, each question selects relevant excerpts from across the collected pages. The reply shows how many were included. Follow-ups use recent turns and the latest generated summary. **Clear conversation** clears this thread’s chat history.
 
 **Browser AI only** uses the on-device Prompt API for chat when available. **ChatPanel** uses your saved model or agent. **Automatic** prefers the browser’s Prompt API and can use your configured ChatPanel model when local chat is unavailable. The chat panel names the provider before you send. In HN settings, **Show discussion chat** and **Show thread summary** can be switched independently.

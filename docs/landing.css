@@ -46,6 +46,7 @@ figcaption { margin: 10px 5px 0; }
 .themes .choice { border: 1px solid var(--line); border-radius: 20px; padding: 5px 15px; }
 .themes .choice[aria-current="true"] { border-color: var(--accent); }
 .themes .gallery img { width: 100%; max-height: none; }
+.discussion-chat-shot { margin-bottom: 24px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 3vw, 42px); }
 h3, summary { margin: 0 0 6px; font-size: 19px; font-weight: 650; }
 article p, .timeline p { margin: 0 0 13px; }

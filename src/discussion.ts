@@ -110,7 +110,7 @@ function collectThreadOverview(page: Document, pageURL: URL, participants: Set<s
   }
 }
 
-function addThreadOverview(tools: HTMLElement) {
+function addThreadOverview(tools: HTMLElement, workspace: HTMLElement) {
   if (!settings.participantCount && !settings.sharedLinks && !settings.threadSummary && !settings.threadChat) return;
 
   const collectedComments: CollectedComment[] | undefined = settings.threadSummary || settings.threadChat ? [] : undefined;
@@ -191,7 +191,7 @@ function addThreadOverview(tools: HTMLElement) {
     };
     let summary = '';
     const stopSummary = settings.threadSummary && addThreadSummary(tools, readThread, text => { summary = text; });
-    const stopChat = settings.threadChat && addThreadChat(tools, readThread, () => summary);
+    const stopChat = settings.threadChat && addThreadChat(workspace, readThread, () => summary);
     disposeDiscussionAI = () => { if (stopSummary) stopSummary(); if (stopChat) stopChat(); };
   }
   if (!next || (!showLinks && !settings.participantCount)) return;
@@ -230,14 +230,26 @@ function addThreadOverview(tools: HTMLElement) {
   queueMicrotask(() => { void loadPages(); });
 }
 
+let previousRenderKey = '';
+
 export function renderDiscussion() {
   if (location.pathname !== '/item') return;
 
   const main = document.querySelector('#hnmain');
   if (!main) return;
+  const existing = document.getElementById('hn-tools-panel');
+  const { threadChatLayout, ...otherSettings } = settings;
+  const renderKey = JSON.stringify([location.href, otherSettings]);
+  if (existing && existing.dataset.chatLayout !== threadChatLayout && previousRenderKey === renderKey) {
+    existing.dataset.chatLayout = threadChatLayout;
+    const chat = existing.querySelector<HTMLDetailsElement>('#hnt-thread-chat');
+    if (chat && threadChatLayout === 'split') chat.open = true;
+    return;
+  }
+  previousRenderKey = renderKey;
   disposeDiscussionAI?.();
   disposeDiscussionAI = undefined;
-  document.getElementById('hn-tools-panel')?.remove();
+  existing?.remove();
   for (const badge of main.querySelectorAll('.hnt-owned-op')) badge.remove();
 
   const submission = main.querySelector('.fatitem');
@@ -298,8 +310,15 @@ export function renderDiscussion() {
   tools.id = 'hn-tools-panel';
   tools.open = true;
   tools.append(element('summary', 'Hacker News tools'));
+  tools.dataset.chatLayout = threadChatLayout;
+  const workspace = element('div');
+  workspace.className = 'hnt-tools-workspace';
+  const overview = element('div');
+  overview.className = 'hnt-tools-overview';
+  workspace.append(overview);
+  tools.append(workspace);
   tree.before(tools);
-  addThreadOverview(tools);
+  addThreadOverview(overview, workspace);
   if (!settings.discussion || !comments.length) return;
 
   const panel = element('details');
@@ -424,5 +443,5 @@ export function renderDiscussion() {
   if (!settings.users && !settings.threads && !settings.timeline) {
     panel.append(element('p', 'Turn on a discussion tool in HN settings.'));
   }
-  tools.append(panel);
+  overview.append(panel);
 }

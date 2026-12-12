@@ -12,14 +12,17 @@ const instruction = 'Answer the user about this Hacker News discussion using onl
 export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSummary: () => string) {
   const section = element('details');
   section.id = 'hnt-thread-chat';
+  section.open = settings.threadChatLayout === 'split';
   const log = element('div');
   log.className = 'hnt-chat-transcript';
+  log.setAttribute('role', 'log');
+  log.setAttribute('aria-label', 'Discussion conversation');
   const status = element('p');
   status.setAttribute('role', 'status');
   const question = element('textarea');
   question.rows = 2;
   question.maxLength = 2000;
-  question.placeholder = 'What did the original poster say about the most active thread?';
+  question.placeholder = 'Ask about this discussion…';
   question.setAttribute('aria-label', 'Question about this discussion');
   const send = element('button', 'Ask question');
   const clear = element('button', 'Clear conversation');
@@ -29,7 +32,22 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
   const actions = element('div');
   actions.className = 'hnt-chat-actions';
   actions.append(send, clear, setup);
-  section.append(element('summary', 'Chat with this discussion'), log, question, actions, status);
+  const composer = element('div');
+  composer.className = 'hnt-chat-composer';
+  composer.append(question, actions, status);
+  const starters = element('div');
+  starters.className = 'hnt-chat-starters';
+  for (const prompt of ['Which thread got the most replies?', 'What did the original poster say?']) {
+    const suggestion = element('button', prompt);
+    suggestion.type = 'button';
+    suggestion.addEventListener('click', () => {
+      question.value = prompt;
+      sync();
+      question.focus();
+    });
+    starters.append(suggestion);
+  }
+  section.append(element('summary', 'Chat with this discussion'), starters, log, composer);
   tools.append(section);
   const api = settings.summaryMode === 'chatpanel' ? undefined : browserChatAPI();
   const options = { expectedOutputs: [{ type: 'text', languages: ['en'] }] };
@@ -44,7 +62,8 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
   function sync() {
     send.disabled = !active && (!ready || !question.value.trim());
     send.textContent = active ? 'Cancel' : 'Ask question';
-    clear.hidden = !history.length;
+    clear.hidden = !log.childElementCount;
+    starters.hidden = !!log.childElementCount || !!question.value;
     clear.disabled = !!active;
   }
   function providerHint() {
@@ -76,14 +95,28 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
     sync();
     question.focus();
   });
-  send.addEventListener('click', async event => {
+  async function submit(event: Event) {
     if (!event.isTrusted || !ready) return;
-    if (active) { cancel(); return; }
+    if (active) { if (event.type === 'click') cancel(); return; }
     const prompt = question.value.trim();
     if (!prompt) return;
     active = new AbortController();
     const { signal } = active;
     window.addEventListener('pagehide', cancel);
+    const turn = element('article');
+    const sent = element('div');
+    sent.className = 'hnt-chat-question';
+    sent.append(element('strong', 'You'), element('p', prompt));
+    const reply = element('div');
+    reply.className = 'hnt-chat-answer';
+    const result = element('div');
+    result.className = 'hnt-summary-output';
+    result.textContent = 'Waiting for a reply…';
+    reply.append(element('strong', local ? 'On-device AI' : model), result);
+    turn.append(sent, reply);
+    log.append(turn);
+    log.scrollTop = log.scrollHeight;
+    question.value = '';
     sync();
     status.textContent = local ? 'Preparing the on-device model…' : 'Reading discussion evidence…';
     let session: Awaited<ReturnType<NonNullable<typeof api>['create']>> | undefined;
@@ -103,19 +136,16 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
         ], signal);
       signal.throwIfAborted();
       if (!answer.trim()) throw new Error('The model returned an empty reply.');
-      const turn = element('article');
-      const result = element('div');
-      result.className = 'hnt-summary-output';
+      const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
       renderMarkdown(result, answer);
-      turn.append(element('strong', prompt), result);
-      log.append(turn);
-      log.scrollTop = log.scrollHeight;
+      if (atBottom) log.scrollTop = Math.min(log.scrollHeight, reply.offsetTop - log.offsetTop);
       history.push({ role: 'user', content: prompt }, { role: 'assistant', content: answer });
-      if (question.value.trim() === prompt) question.value = '';
       status.textContent = (local ? 'On-device AI' : model) + ' · ' + evidence.excerpts.length + ' comment excerpts from ' +
         evidence.commentsCollected + ' collected comments.' + (data.partial ? ' Some pages could not be included.' : '');
     } catch (error) {
       status.textContent = signal.aborted ? 'Question canceled.' : error instanceof Error ? error.message : 'Could not answer this question.';
+      result.textContent = signal.aborted ? 'Canceled.' : 'No reply received.';
+      if (!question.value) question.value = prompt;
       if (!signal.aborted) setup.hidden = false;
     } finally {
       session?.destroy();
@@ -123,7 +153,15 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
       active = undefined;
       sync();
     }
+  }
+  send.addEventListener('click', submit);
+  question.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+      event.preventDefault();
+      void submit(event);
+    }
   });
+  question.title = 'Ctrl+Enter or ⌘+Enter to send';
   sync();
   return () => { disposed = true; cancel(); };
 }

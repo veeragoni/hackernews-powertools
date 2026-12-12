@@ -108,6 +108,7 @@ export function setupSettings(refreshPage: () => void) {
   addField(tools, 'discussion', 'Show the Discussion Tools panel');
   addField(tools, 'threadSummary', 'Show thread summary');
   addField(tools, 'threadChat', 'Show discussion chat');
+  addField(tools, 'threadChatLayout', 'Discussion chat layout', choices.threadChatLayout);
   addField(tools, 'summaryMode', 'AI provider', choices.summaryMode);
   const chatPanel = chatPanelSettings(tools, dialog);
   fields.set('chatPanelModel', chatPanel.model);
@@ -151,7 +152,9 @@ export function setupSettings(refreshPage: () => void) {
 
   function updateDisabledFields() {
     const summaryEnabled = (fields.get('threadSummary') as HTMLInputElement).checked;
-    const aiEnabled = summaryEnabled || (fields.get('threadChat') as HTMLInputElement).checked;
+    const chatEnabled = (fields.get('threadChat') as HTMLInputElement).checked;
+    fields.get('threadChatLayout')!.disabled = !chatEnabled;
+    const aiEnabled = summaryEnabled || chatEnabled;
     fields.get('summaryLength')!.disabled = !summaryEnabled;
     fields.get('summaryMode')!.disabled = !aiEnabled;
     chatPanel.group.disabled = !aiEnabled || fields.get('summaryMode')!.value === 'browser';
