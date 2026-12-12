@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Turn the Hacker News front page into a story inbox, peek into comment threads, and share your own reading setup.">
+  <meta name="theme-color" content="#f7f5ee">
+  <title>Hacker News Power Tools</title>
+  <link rel="stylesheet" href="landing.css">
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="./"><span class="mark" aria-hidden="true">Y</span> Hacker News Power Tools</a>
+    <a href="https://github.com/veeragoni/hackernews-powertools">GitHub ↗</a>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <h1 id="title">Hacker News,<br><em>in two panes.</em></h1>
+        <p>Pick a story on the left. Read its full discussion on the right. Prefer the classic front page? Hover over a comment count to peek inside.</p>
+      </div>
+      <div class="install">
+        <a class="primary" href="https://raw.githubusercontent.com/veeragoni/hackernews-powertools/main/hackernews-powertools.user.js">Install in Tampermonkey <span aria-hidden="true">↗</span></a>
+        <p>Enable <a href="https://www.tampermonkey.net/">Tampermonkey</a> first. Select <strong>Install</strong> when prompted, then reload <a href="https://news.ycombinator.com/">Hacker News</a>.</p>
+      </div>
+    </section>
+    <section class="showcase" aria-label="Feature screenshots">
+      <div class="switcher" aria-label="Choose a screenshot" role="group">
+        <button type="button" aria-pressed="true" data-view="inbox">Story inbox</button>
+        <button type="button" aria-pressed="false" data-view="hover">Hover reader</button>
+        <button type="button" aria-pressed="false" data-view="profiles">Profiles</button>
+      </div>
+      <figure>
+        <figcaption id="caption" aria-live="polite">Choose <strong>HN settings → Story layout → Story inbox</strong> to open discussions beside the story list.</figcaption>
+        <div class="image-well"><img id="preview" src="screenshots/story-inbox.png" width="1440" height="920" alt="A Hacker News story list on the left and its selected discussion with nested comments on the right"></div>
+      </figure>
+    </section>
+  </main>
+  <footer><a href="https://github.com/veeragoni/hackernews-powertools#readme">Installation and settings guide ↗</a></footer>
+  <script src="landing.js"></script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+import { element, link } from './hn.js';
+import { updateFavicon } from './favicons.js';
+import { settings } from './settings.js';
+import inboxCSS from './inbox.css';
+
+const listings = new Set(['/', '/news', '/newest', '/best', '/ask', '/show', '/front', '/jobs', '/shownew']);
+
+function labeled<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
+  const node = element(tag, text);
+  node.className = className;
+  return node;
+}
+
+export function setupInbox() {
+  if (window.self !== window.top || !listings.has(location.pathname)) return;
+  const rows = [...document.querySelectorAll<HTMLTableRowElement>('#hnmain tr.athing[id]')];
+  const table = rows[0]?.closest('table');
+  if (!table) return;
+
+  const host = element('section');
+  host.id = 'hnt-inbox';
+  const shadow = host.attachShadow({ mode: 'open' });
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(inboxCSS);
+  const custom = new CSSStyleSheet();
+  shadow.adoptedStyleSheets = [sheet, custom];
+
+  const inbox = labeled('div', 'inbox');
+  const list = labeled('nav', 'story-list');
+  list.setAttribute('aria-label', 'Story inbox');
+  const heading = labeled('header', 'list-header');
+  const storyRows = labeled('div', 'story-rows');
+  list.append(heading, storyRows);
+
+  const pane = labeled('section', 'discussion');
+  pane.setAttribute('aria-label', 'Selected discussion');
+  const toolbar = labeled('header', 'discussion-header');
+  const back = labeled('button', 'back', '← Stories');
+  const standalone = link('Open in new tab ↗', '');
+  standalone.target = '_blank';
+  standalone.rel = 'noopener';
+  toolbar.append(back, labeled('span', 'discussion-label', 'Discussion'), standalone);
+  const status = labeled('p', 'status');
+  status.setAttribute('role', 'status');
+  pane.append(toolbar, status);
+  inbox.append(list, pane);
+  shadow.append(inbox);
+
+  const stories = rows.flatMap(row => {
+    const title = row.querySelector<HTMLAnchorElement>('.titleline > a[href]');
+    if (!title || !/^\d+$/.test(row.id)) return [];
+    const meta = row.nextElementSibling?.querySelector('.subtext');
+    const anchor = link('', '/item?id=' + row.id);
+    anchor.className = 'story-row';
+    const source = labeled('span', 'story-source', title.hostname.replace(/^www\./, ''));
+    const counts = [...(meta?.querySelectorAll('a') || [])].find(a => /comments?$|^discuss$/i.test(a.textContent.trim()));
+    const detail = [meta?.querySelector('.score'), counts, meta?.querySelector('.age')]
+      .filter(Boolean).map(node => node!.textContent.trim()).join(' · ');
+    anchor.append(source, labeled('span', 'story-title', title.textContent.trim()), labeled('span', 'story-meta', detail));
+    storyRows.append(anchor);
+    return [{ anchor, source, url: new URL(title.href), title: title.textContent.trim() }];
+  });
+  if (!stories.length) return;
+  heading.append(element('h2', 'Story inbox'), element('span', stories.length + ' stories'));
+  const more = table.querySelector<HTMLAnchorElement>('a.morelink[href]');
+  if (more) {
+    const next = link('More stories →', more.href);
+    next.className = 'more-stories';
+    storyRows.append(next);
+  }
+
+  const narrow = matchMedia('(max-width: 700px)');
+  let active: HTMLAnchorElement | undefined;
+  let frame: HTMLIFrameElement | undefined;
+  function select(story: typeof stories[number]) {
+    inbox.classList.add('reading');
+    if (active === story.anchor && frame) return;
+    active?.removeAttribute('aria-current');
+    active = story.anchor;
+    active.setAttribute('aria-current', 'true');
+    standalone.href = active.href;
+    status.hidden = false;
+    status.textContent = 'Loading discussion…';
+    frame?.remove();
+    const next = element('iframe');
+    next.title = story.title + ' — Hacker News discussion';
+    next.name = 'hnt-inbox-discussion';
+    next.src = active.href;
+    next.addEventListener('load', () => {
+      if (next !== frame) return;
+      const doc = next.contentDocument;
+      if (!doc?.querySelector('#hnmain')) {
+        status.textContent = 'This page could not be displayed here. Open it in a new tab.';
+        status.hidden = false;
+        return;
+      }
+      status.hidden = true;
+      standalone.href = doc.URL;
+      // Keep article links usable when their publishers disallow embedding.
+      for (const a of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+        if (a.origin !== location.origin && ['http:', 'https:'].includes(a.protocol)) {
+          a.target = '_blank';
+          a.relList.add('noopener');
+        }
+      }
+    });
+    frame = next;
+    pane.append(next);
+  }
+
+  for (const story of stories) {
+    story.anchor.addEventListener('click', event => {
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      select(story);
+      if (narrow.matches) back.focus();
+    });
+  }
+  back.addEventListener('click', () => {
+    inbox.classList.remove('reading');
+    active?.focus();
+  });
+  narrow.addEventListener('change', () => {
+    if (host.isConnected && !narrow.matches && !frame) select(stories[0]);
+  });
+
+  return () => {
+    const enabled = settings.layout === 'inbox';
+    document.documentElement.classList.toggle('hnt-inbox-page', enabled);
+    table.classList.toggle('hnt-original-list', enabled);
+    if (!enabled) {
+      frame?.remove();
+      frame = undefined;
+      host.remove();
+      return;
+    }
+    if (!host.isConnected) {
+      table.before(host);
+      inbox.classList.remove('reading');
+    }
+    custom.replaceSync(settings.inboxCSS);
+    host.style.setProperty('--list-width', settings.inboxWidth + '%');
+    host.style.setProperty('--row-padding', settings.inboxDensity === 'compact' ? '7px' : '13px');
+    for (const story of stories) updateFavicon(story.source, story.url);
+    if (!narrow.matches && !frame) select(stories.find(story => active === story.anchor) || stories[0]);
+  };
+}

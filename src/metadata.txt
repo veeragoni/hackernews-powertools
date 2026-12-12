@@ -1,0 +1,11 @@
+// ==UserScript==
+// @name         Hacker News Power Tools
+// @namespace    https://news.ycombinator.com/
+// @version      1.11.0
+// @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
+// @match        https://news.ycombinator.com/*
+// @run-at       document-start
+// @grant        GM.xmlHttpRequest
+// @connect      icons.duckduckgo.com
+// @connect      t3.gstatic.com
+// ==/UserScript==

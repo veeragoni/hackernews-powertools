@@ -1,8 +1,10 @@
 # Hacker News Power Tools
 
-Hover over a story’s comment count on the Hacker News front page to open a large thread reader. Pick a top-level comment and read its full reply tree without leaving the list. Website favicons beside the titles help you recognize sources as you scan.
+Read the front page as a two-pane story inbox, or keep the classic list and hover over a comment count to read its thread. Choose your colors, adjust the layout, and share your setup as a profile.
 
-![The Hacker News front page with website favicons and an open comment preview](docs/screenshots/comment-preview.png)
+[Visit the landing page](https://veeragoni.github.io/hackernews-powertools/) · [Install in Tampermonkey](https://raw.githubusercontent.com/veeragoni/hackernews-powertools/main/hackernews-powertools.user.js)
+
+![A Hacker News story inbox with a list on the left and the selected discussion on the right](docs/screenshots/story-inbox.png)
 
 ## Install with Tampermonkey
 
@@ -14,6 +16,19 @@ If you used **Hacker News Dark Mode and Discussion Tools**, disable that copy wh
 
 For a local checkout, run `python3 -m http.server 8000 --bind 127.0.0.1` in the repository directory, then open the [local raw userscript](http://127.0.0.1:8000/hackernews-powertools.user.js). See the [Tampermonkey installation guide](https://www.tampermonkey.net/faq.php?locale=en&q=Q102) for other install methods.
 
+## Use the story inbox
+
+Open **HN settings → Story layout**, select **Story inbox**, and save. Click a story to load its native HN discussion alongside the list. HN’s comment navigation, collapse links, reply controls, and Power Tools discussion panel work in the reading pane. **Open in new tab** opens the current discussion separately. On a narrow screen, select a story to read it and use **← Stories** to return.
+
+Choose a list width and row spacing in **Story layout**. Theme Studio palettes apply to both panes. **Custom inbox CSS** styles the inbox shell, including `.story-list`, `.story-row`, `.story-source`, `.story-title`, `.story-meta`, and `.discussion-header`. For example:
+
+```css
+.story-title { font-family: Georgia, serif; font-size: 17px; }
+.story-row[aria-current="true"] { border-inline-start-color: #628ce3; }
+```
+
+Profiles include the layout, CSS, and palette. Select **Classic with hover reader** to switch back.
+
 ## Peek into a discussion
 
 Hover over a comment count or **discuss**, or tab to that link. After 100 ms the reader opens the first thread in HN order. The **Top threads** list initially shows four choices. Select a thread to see its full text, links, and nested replies. Click a commenter’s name to collapse or expand that branch.
@@ -21,6 +36,8 @@ Hover over a comment count or **discuss**, or tab to that link. After 100 ms the
 Use **More threads** to reveal additional threads. If HN paginates a long discussion, **Load next page** brings the next comments into the same reader. Reopening a discussion within one minute reuses the loaded page.
 
 The reader stays open while you scroll. Press **Esc**, select **×**, or click outside to close it. The original comment link and **Open discussion** take you to HN’s standalone discussion page. With the comment link focused, press **↓** to move keyboard focus into the reader.
+
+![The classic front page with an open comment preview](docs/screenshots/comment-preview.png)
 
 ## Save, switch, and share profiles
 
@@ -44,3 +61,23 @@ Favicons default to 16 px. As a story approaches the viewport, the script sends 
 ## Appearance and discussion tools
 
 HN settings also lets you choose a light, dark, or system theme, edit palettes in **Theme Studio**, adjust reading and touch controls, and highlight the original poster. On a discussion page, expand **Hacker News tools** to see participant counts, shared links, commenter and thread rankings, or a timeline.
+
+## Develop and build
+
+The editable userscript is strict TypeScript in [src](src/). The single [installable JavaScript file](hackernews-powertools.user.js) includes all modules and styles. Tampermonkey runs it directly.
+
+With Node.js 18 or later, run these commands from the repository root:
+
+```sh
+npm ci
+npm run build
+npm run check
+```
+
+`npm run typecheck` checks types without writing files. `npm run check` also rebuilds in memory and fails if the committed userscript is stale. Commit the generated file with its source changes so raw installs receive the update.
+
+- [main.ts](src/main.ts) connects settings changes to the page.
+- [inbox.ts](src/inbox.ts) and [inbox.css](src/inbox.css) implement the split view. [hover-reader.ts](src/hover-reader.ts) and [discussion.ts](src/discussion.ts) implement the other readers.
+- [settings.ts](src/settings.ts), [settings-dialog.ts](src/settings-dialog.ts), and [profiles.ts](src/profiles.ts) define options, the settings form, and portable profiles.
+- [metadata.txt](src/metadata.txt) contains the Tampermonkey header and release version. [build.mjs](scripts/build.mjs) bundles the modules and CSS with esbuild.
+- GitHub Pages serves the landing page from [docs](docs/) on `main`.

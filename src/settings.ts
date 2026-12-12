@@ -1,0 +1,118 @@
+import { type Palette, type Palettes, validPalette, readPalettes } from './palette.js';
+
+export const storageKey = 'hn-tools-settings';
+
+export const defaults = {
+  layout: 'classic',
+  inboxWidth: '34',
+  inboxDensity: 'comfortable',
+  inboxCSS: '',
+  theme: 'dark',
+  accent: 'orange',
+  focus: false,
+  touch: true,
+  favicons: true,
+  faviconSize: '16',
+  faviconSource: 'duckduckgo',
+  commentPeek: true,
+  peekDelay: '100',
+  peekCount: '4',
+  peekLength: 'full',
+  readerWidth: '1040',
+  readerSize: '16',
+  peekAutoClose: false,
+  highlightOP: true,
+  muteGreenNames: true,
+  discussion: true,
+  sharedLinks: true,
+  participantCount: true,
+  discussionOpen: false,
+  users: true,
+  userSort: 'most',
+  userLimit: '5',
+  threads: true,
+  threadSort: 'most',
+  threadLimit: '5',
+  timeline: true,
+  timelineSort: 'oldest',
+  timelineOpen: false,
+};
+
+export type SettingKey = keyof typeof defaults;
+export type Settings = typeof defaults & {
+  themePalettes: Palettes;
+  savedThemes: Record<string, Palette>;
+  profileName?: string;
+};
+
+export const choices: Record<string, [string, string][]> = {
+  layout: [['classic', 'Classic with hover reader'], ['inbox', 'Story inbox']],
+  inboxWidth: [['26', 'Narrow'], ['34', 'Balanced'], ['42', 'Wide']],
+  inboxDensity: [['compact', 'Compact'], ['comfortable', 'Comfortable']],
+  theme: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']],
+  accent: [['orange', 'Orange'], ['blue', 'Blue']],
+  faviconSize: [['12', '12 px'], ['16', '16 px'], ['20', '20 px']],
+  faviconSource: [['duckduckgo', 'DuckDuckGo (domain lookup)'], ['google', 'Google (domain lookup)']],
+  peekDelay: [['0', 'Immediate'], ['100', '100 ms'], ['250', '250 ms'], ['500', '500 ms']],
+  peekCount: [['2', '2'], ['4', '4'], ['8', '8']],
+  readerWidth: [['800', '800 px'], ['1040', '1040 px'], ['1360', '1360 px']],
+  readerSize: [['14', '14 px'], ['16', '16 px'], ['18', '18 px'], ['20', '20 px']],
+  peekLength: [['full', 'Full text'], ['180', '180 characters'], ['420', '420 characters'], ['800', '800 characters']],
+  userSort: [
+    ['most', 'Most comments first'],
+    ['least', 'Fewest comments first'],
+    ['name', 'Username A–Z'],
+    ['nameDesc', 'Username Z–A'],
+  ],
+  threadSort: [
+    ['most', 'Most replies first'],
+    ['least', 'Fewest replies first'],
+    ['oldest', 'Oldest first'],
+    ['newest', 'Newest first'],
+    ['native', 'Hacker News order'],
+  ],
+  timelineSort: [['oldest', 'Oldest first'], ['newest', 'Newest first']],
+  limit: [['5', '5'], ['10', '10'], ['20', '20'], ['all', 'All']],
+};
+
+export function readSettings() {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
+  } catch {
+    // Use defaults when storage is unavailable or contains invalid JSON.
+  }
+
+  const values = normalizeSettings(saved);
+  if (typeof saved?.profileName === 'string') values.profileName = saved.profileName;
+  return values;
+}
+
+export function normalizeSettings(saved?: Partial<Settings> | null): Settings {
+  const result: Record<string, string | boolean> = {};
+  for (const [key, fallback] of Object.entries(defaults)) {
+    result[key] = fallback;
+    const value = saved?.[key as SettingKey];
+    if (key === 'inboxCSS') {
+      if (typeof value === 'string') result[key] = value;
+      continue;
+    }
+    if (typeof fallback === 'boolean') {
+      if (typeof value === 'boolean') result[key] = value;
+    } else {
+      const options = key.endsWith('Limit') ? choices.limit : choices[key];
+      if (typeof value === 'string' && options.some(([option]) => option === value)) result[key] = value;
+    }
+  }
+  const savedThemes = Object.fromEntries(
+    Object.entries(saved?.savedThemes || {}).filter(([name, palette]) =>
+      name.trim() && name.length <= 40 && validPalette(palette)),
+  );
+  return { ...defaults, ...result, themePalettes: readPalettes(saved?.themePalettes), savedThemes };
+}
+
+export let settings = readSettings();
+
+export function setSettings(values: Settings) {
+  settings = values;
+}

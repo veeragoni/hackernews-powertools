@@ -1,0 +1,377 @@
+import { element, link, profileLink, copyCommentBody, nextCommentPage } from './hn.js';
+import { choices, settings, storageKey } from './settings.js';
+
+interface DiscussionComment {
+  id: string;
+  author?: HTMLAnchorElement | null;
+  body: HTMLElement | null;
+  isOP: boolean;
+  age: string;
+  permalink?: string;
+  timestamp: string;
+  replies: number;
+}
+interface Commenter { name: string; href: string; posts: DiscussionComment[] }
+interface SharedLink { firstComment: string; comments: Set<string> }
+
+function makeBadge(text: string) {
+  const badge = element('span', text);
+  badge.className = 'hn-op-badge hnt-owned-op';
+  badge.title = 'Original poster';
+  return badge;
+}
+
+function updateOP(author: Element | null | undefined, label: string, reply: boolean) {
+  if (!author) return;
+  author.classList.toggle('hn-original-poster', settings.highlightOP);
+  if (reply) author.closest('.default')?.classList.toggle('hn-op-reply', settings.highlightOP);
+  if (settings.highlightOP) author.after(makeBadge(label));
+}
+
+function compareDate(a: DiscussionComment, b: DiscussionComment, direction: number) {
+  if (!a.timestamp || !b.timestamp) {
+    if (!a.timestamp && b.timestamp) return 1;
+    if (a.timestamp && !b.timestamp) return -1;
+    return direction * (Number(a.id) - Number(b.id));
+  }
+  return direction * (
+    a.timestamp.localeCompare(b.timestamp) || Number(a.id) - Number(b.id)
+  );
+}
+
+function commenterPosts(user: Commenter) {
+  const details = element('details');
+  details.className = 'hnt-user-posts';
+  const total = user.posts.length;
+  const count = `${total} ${total === 1 ? 'comment' : 'comments'}`;
+  const summary = element('summary', count);
+  summary.setAttribute('aria-label', `${count} by ${user.name}`);
+  const list = element('div');
+  list.className = 'hnt-user-post-list';
+  details.append(summary, list);
+
+  details.addEventListener('toggle', () => {
+    if (!details.open || list.hasChildNodes()) return;
+    for (const { id, body, age, permalink } of user.posts) {
+      const entry = element('article');
+      entry.append(
+        link(age ? `Open original · ${age}` : 'Open original', permalink || `#${id}`),
+        copyCommentBody(body!),
+      );
+      list.append(entry);
+    }
+  });
+
+  return details;
+}
+
+function collectThreadOverview(page: Document, pageURL: URL, participants: Set<string>, shared: Map<string, SharedLink>, seenComments: Set<string>, includeLinks: boolean) {
+  function addAuthor(anchor: Element | null | undefined) {
+    if (!anchor) return;
+    const account = new URL(anchor.getAttribute('href')!, pageURL).searchParams.get('id');
+    if (account) participants.add(account);
+  }
+
+  const submission = page.querySelector('#hnmain .fatitem');
+  if (submission?.querySelector('.titleline')) {
+    addAuthor(submission.querySelector<HTMLAnchorElement>(`:is(.subtext, .subline) :is(${profileLink})`));
+  }
+
+  for (const row of page.querySelectorAll('#hnmain .comment-tree tr.comtr[id]')) {
+    const body = row.querySelector<HTMLElement>('.commtext');
+    if (!body || seenComments.has(row.id)) continue;
+    seenComments.add(row.id);
+    addAuthor(row.querySelector('.comhead')?.querySelector<HTMLAnchorElement>(profileLink));
+    if (!includeLinks) continue;
+
+    for (const anchor of body.querySelectorAll('a[href]')) {
+      const url = URL.parse(anchor.getAttribute('href')!, pageURL);
+      if (!url || !['http:', 'https:'].includes(url.protocol)) continue;
+      const entry = shared.get(url.href) || { firstComment: row.id, comments: new Set() };
+      entry.comments.add(row.id);
+      shared.set(url.href, entry);
+    }
+  }
+}
+
+function addThreadOverview(tools: HTMLElement) {
+  if (!settings.participantCount && !settings.sharedLinks) return;
+
+  const showLinks = settings.sharedLinks;
+  const participants = new Set<string>();
+  const shared = new Map<string, SharedLink>();
+  const seenComments = new Set<string>();
+  const currentURL = new URL(location.href);
+  currentURL.hash = '';
+  let next = nextCommentPage(document, currentURL);
+  if (Number(currentURL.searchParams.get('p')) > 1) {
+    next = new URL(currentURL);
+    next.searchParams.delete('p');
+  }
+
+  const count = element('p');
+  if (settings.participantCount) tools.append(count);
+  const status = element('p');
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+  tools.append(status);
+
+  const links = element('details');
+  const heading = element('summary');
+  const list = element('ul');
+  list.className = 'hnt-shared-links';
+  links.append(heading, list);
+  if (showLinks) tools.append(links);
+
+  function renderOverview(partial: boolean) {
+    const scope = partial ? ' so far' : '';
+    count.textContent = `${participants.size} distinct ${participants.size === 1 ? 'participant' : 'participants'}${scope} · Includes the submitter and named commenters.`;
+    heading.textContent = `Shared links · ${shared.size}${scope}`;
+    if (!showLinks || !links.open) return;
+
+    const items = document.createDocumentFragment();
+    for (const [href, { firstComment, comments }] of shared) {
+      const item = element('li');
+      const countText = comments.size === 1 ? '1 comment' : `${comments.size} comments`;
+      item.append(link(href, href), ` · ${countText} · `, link('View a mention', `/item?id=${firstComment}`));
+      items.append(item);
+    }
+    if (!shared.size) items.append(element('li', 'No shared links found in comments.'));
+    list.replaceChildren(items);
+  }
+
+  collectThreadOverview(document, currentURL, participants, shared, seenComments, showLinks);
+  let partial = Boolean(next);
+  renderOverview(partial);
+  links.addEventListener('toggle', () => renderOverview(partial));
+  if (!next) return;
+
+  status.textContent = 'Counting participants and links across comment pages…';
+  status.hidden = false;
+
+  async function loadRemainingPages() {
+    const visited = new Set([currentURL.href]);
+    try {
+      while (tools.isConnected && next && !visited.has(next.href) && visited.size < 30) {
+        const pageURL = next;
+        visited.add(pageURL.href);
+        const response = await fetch(pageURL, {
+          signal: AbortSignal.timeout(10000),
+          redirect: 'error',
+        });
+        if (!response.ok) throw new Error('Could not load a comment page');
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        if (!tools.isConnected) return;
+        if (!page.querySelector('#hnmain .comment-tree')) throw new Error('Comment table missing');
+        collectThreadOverview(page, pageURL, participants, shared, seenComments, showLinks);
+        next = nextCommentPage(page, pageURL);
+        if (next?.href === currentURL.href) next = nextCommentPage(document, currentURL);
+        renderOverview(Boolean(next));
+      }
+    } catch {
+      // Keep the results already collected and label them as partial.
+    }
+    if (!tools.isConnected) return;
+    partial = Boolean(next);
+    status.hidden = !partial;
+    status.textContent = partial ? 'Some comment pages could not be included. The totals are partial.' : '';
+    renderOverview(partial);
+  }
+
+  queueMicrotask(loadRemainingPages);
+}
+
+export function renderDiscussion() {
+  if (location.pathname !== '/item') return;
+
+  const main = document.querySelector('#hnmain');
+  if (!main) return;
+  document.getElementById('hn-tools-panel')?.remove();
+  for (const badge of main.querySelectorAll('.hnt-owned-op')) badge.remove();
+
+  const submission = main.querySelector('.fatitem');
+  const op = submission?.querySelector('.titleline')
+    ? submission.querySelector<HTMLAnchorElement>(`:is(.subtext, .subline) :is(${profileLink})`)
+    : null;
+  updateOP(op, 'Original poster', false);
+
+  const tree = main.querySelector('.comment-tree');
+  if (!tree) return;
+
+  const comments: DiscussionComment[] = [];
+  const threads: DiscussionComment[] = [];
+  const users = new Map<string, Commenter>();
+  let root: DiscussionComment | null = null;
+
+  for (const row of tree.querySelectorAll('tr.comtr[id]')) {
+    const author = row.querySelector('.comhead')?.querySelector<HTMLAnchorElement>(profileLink);
+    const body = row.querySelector<HTMLElement>('.commtext');
+    const age = row.querySelector('.comhead .age');
+    const depth = row.querySelector('.ind')?.getAttribute('indent');
+    const isOP = Boolean(author && author.href === op?.href);
+    if (isOP) updateOP(author, 'OP', true);
+
+    const comment = {
+      id: row.id,
+      author,
+      body,
+      isOP,
+      age: age?.textContent.trim() || '',
+      permalink: age?.querySelector('a')?.href,
+      timestamp: age?.getAttribute('title')?.match(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/,
+      )?.[0] || '',
+      replies: 0,
+    };
+
+    if (depth === '0') {
+      root = comment;
+      threads.push(root);
+    }
+    if (!body) continue;
+    comments.push(comment);
+    if (root && Number(depth) > 0) root.replies++;
+
+    if (author) {
+      const user: Commenter = users.get(author.href) || {
+        name: author.textContent.trim(), href: author.href, posts: [],
+      };
+      user.posts.push(comment);
+      users.set(author.href, user);
+    }
+  }
+
+  if (!settings.participantCount && !settings.sharedLinks && (!settings.discussion || !comments.length)) return;
+
+  const tools = element('details');
+  tools.id = 'hn-tools-panel';
+  tools.open = true;
+  tools.append(element('summary', 'Hacker News tools'));
+  tree.before(tools);
+  addThreadOverview(tools);
+  if (!settings.discussion || !comments.length) return;
+
+  const panel = element('details');
+  panel.id = 'hn-discussion-tools';
+  panel.open = settings.discussionOpen;
+  panel.append(
+    element('summary', `Discussion tools · ${comments.length} comments`),
+    element('p', 'Counts cover comments loaded on this page.'),
+  );
+
+  function ranking<T extends { name: string; href: string }>(title: string, entries: T[], limit: string, emptyText: string, renderCount: (entry: T) => string | Node) {
+    const list = element('ol');
+    const shown = limit === 'all' ? entries : entries.slice(0, Number(limit));
+    for (const entry of shown) {
+      const item = element('li');
+      item.append(link(entry.name, entry.href), ' · ', renderCount(entry));
+      list.append(item);
+    }
+    if (!shown.length) list.append(element('li', emptyText));
+    panel.append(element('strong', title), list);
+  }
+
+  if (settings.users) {
+    const byName = (a: Commenter, b: Commenter) => a.name.localeCompare(b.name);
+    const sorts: Record<string, (a: Commenter, b: Commenter) => number> = {
+      most: (a, b) => b.posts.length - a.posts.length || byName(a, b),
+      least: (a, b) => a.posts.length - b.posts.length || byName(a, b),
+      name: byName,
+      nameDesc: (a, b) => byName(b, a),
+    };
+    const entries = [...users.values()].sort(sorts[settings.userSort]);
+    ranking('Commenter ranking', entries, settings.userLimit, 'No named commenters.', commenterPosts);
+  }
+
+  if (settings.threads) {
+    const sorts: Record<string, (a: DiscussionComment, b: DiscussionComment) => number> = {
+      most: (a, b) => b.replies - a.replies,
+      least: (a, b) => a.replies - b.replies,
+      oldest: (a, b) => compareDate(a, b, 1),
+      newest: (a, b) => compareDate(a, b, -1),
+    };
+    const ordered = [...threads];
+    if (settings.threadSort !== 'native') ordered.sort(sorts[settings.threadSort]);
+
+    const entries = ordered.map(item => {
+      const name = item.author?.textContent.trim() || 'Thread';
+      const excerpt = item.body?.textContent.replace(/\s+/g, ' ').trim() || '';
+      const preview = excerpt.length > 75 ? `${excerpt.slice(0, 75)}…` : excerpt;
+      return {
+        name: preview ? `${name}: ${preview}` : name,
+        href: `#${item.id}`,
+        count: `${item.replies} ${item.replies === 1 ? 'reply' : 'replies'}`,
+      };
+    });
+    ranking('Thread ranking', entries, settings.threadLimit, 'No top-level threads on this page.', entry => entry.count);
+  }
+
+  if (settings.timeline) {
+    const timeline = element('details');
+    timeline.open = settings.timelineOpen;
+    const summary = element('summary');
+    const sort = element('select');
+    for (const [value, label] of choices.timelineSort) sort.add(new Option(label, value));
+    sort.value = settings.timelineSort;
+    const label = element('label', 'Sort by');
+    label.append(sort);
+    const status = element('span');
+    status.setAttribute('role', 'status');
+    const controls = element('div');
+    controls.className = 'hnt-timeline-controls';
+    controls.append(label, status);
+    const list = element('div');
+    list.className = 'hnt-timeline';
+    timeline.append(summary, controls, list);
+    panel.append(timeline);
+
+    function updateSummary() {
+      const order = sort.options[sort.selectedIndex].text;
+      summary.textContent = `Timeline · ${order.toLowerCase()}`;
+    }
+
+    function renderTimeline() {
+      const entries = document.createDocumentFragment();
+      const direction = sort.value === 'newest' ? -1 : 1;
+      const ordered = [...comments].sort((a, b) => compareDate(a, b, direction));
+
+      for (const { id, author, body, isOP, age, timestamp } of ordered) {
+        const entry = element('article');
+        entry.append(author ? link(author.textContent.trim(), author.href) : 'Unknown author');
+        if (isOP && settings.highlightOP) entry.append(makeBadge('OP'));
+        const jump = link(age || 'Original comment', `#${id}`);
+        if (timestamp) jump.title = timestamp;
+
+        entry.append(' · ', jump, copyCommentBody(body!));
+        entries.append(entry);
+      }
+      list.replaceChildren(entries);
+      list.scrollTop = 0;
+    }
+
+    sort.addEventListener('change', () => {
+      settings.timelineSort = sort.value;
+      updateSummary();
+      renderTimeline();
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(settings));
+        status.textContent = '';
+      } catch {
+        status.textContent = 'Order changed for this page. Browser storage is unavailable.';
+      }
+    });
+
+    function renderIfOpen() {
+      if (panel.open && timeline.open && !list.hasChildNodes()) renderTimeline();
+    }
+    panel.addEventListener('toggle', renderIfOpen);
+    timeline.addEventListener('toggle', renderIfOpen);
+    updateSummary();
+    renderIfOpen();
+  }
+
+  if (!settings.users && !settings.threads && !settings.timeline) {
+    panel.append(element('p', 'Turn on a discussion tool in HN settings.'));
+  }
+  tools.append(panel);
+}
