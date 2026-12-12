@@ -89,6 +89,7 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
     page: paging.go,
   });
   heading.insertBefore(shortcuts.trigger, heading.lastChild);
+  toolbar.insertBefore(shortcuts.discussionControls, standalone);
 
   function select(story: typeof stories[number], focusReader = false) {
     inbox.classList.add('reading');
@@ -120,7 +121,7 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
       shortcuts.listenIn(doc);
       // Keep article links usable when their publishers disallow embedding.
       for (const a of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-        if (a.origin !== location.origin && ['http:', 'https:'].includes(a.protocol)) {
+        if (!a.closest('.hnt-shared-links') && a.origin !== location.origin && ['http:', 'https:'].includes(a.protocol)) {
           a.target = '_blank';
           a.relList.add('noopener');
         }

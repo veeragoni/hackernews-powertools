@@ -1,6 +1,7 @@
 import type { PageDirection } from './inbox-pager.js';
-import { shortcutHelp, shortcutTarget } from './shortcuts.js';
+import { discussionShortcutControls, shortcutHelp, shortcutTarget, shortcutTrigger } from './shortcuts.js';
 import { settings } from './settings.js';
+import { commentBindings, navigateComment } from './comment-shortcuts.js';
 
 interface InboxActions {
   move: (step: number, keepReading: boolean) => void;
@@ -14,6 +15,7 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
     ['J / K', 'Next / previous story'],
     ['↓ / ↑', 'Next / previous story in the list'],
     ['Enter', 'Focus the selected discussion'],
+    ...commentBindings,
     ['Esc', 'Return to the story list'],
     ['[ / ]', 'Previous / next story page'],
     ['H', 'Return to the front page'],
@@ -21,6 +23,7 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
   ]);
   help.classList.add('shortcut-help');
   root.append(help);
+  const discussionControls = discussionShortcutControls(shortcutTrigger(help));
 
   function handle(event: KeyboardEvent) {
     if (!host.isConnected || !settings.inboxKeys || help.open) return;
@@ -34,6 +37,9 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
 
     if (key === '?') {
       help.showModal();
+    } else if (inFrame && navigateComment(key, target, event.repeat)) {
+      event.preventDefault();
+      return;
     } else if (key === 'j' || key === 'k' || (onList && (key === 'arrowdown' || key === 'arrowup'))) {
       if (!event.repeat) actions.move(key === 'j' || key === 'arrowdown' ? 1 : -1, inFrame);
     } else if (key === 'h' || key === '[' || key === ']') {
@@ -51,9 +57,11 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
   document.addEventListener('keydown', handle);
   return {
     trigger,
+    discussionControls,
     listenIn(doc: Document) { doc.addEventListener('keydown', handle); },
     refresh() {
       trigger.hidden = !settings.inboxKeys;
+      discussionControls.hidden = !settings.inboxKeys;
       if (help.open && (!settings.inboxKeys || settings.layout !== 'inbox')) help.close();
     },
   };

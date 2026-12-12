@@ -103,6 +103,7 @@ export function setupSettings(refreshPage: () => void) {
   const tools = group(form, 'Hacker News tools');
   addField(tools, 'discussion', 'Show the Discussion Tools panel');
   addField(tools, 'sharedLinks', 'Show shared links');
+  addField(tools, 'sharedLinksNewTab', 'Open shared links and mentions in a new tab');
   addField(tools, 'participantCount', 'Show the distinct participant count');
 
   const toolOptions = group(tools, 'Panel options');
@@ -139,6 +140,7 @@ export function setupSettings(refreshPage: () => void) {
   document.body.append(dialog);
 
   function updateDisabledFields() {
+    fields.get('sharedLinksNewTab')!.disabled = !(fields.get('sharedLinks') as HTMLInputElement).checked;
     fields.get('classicKeys')!.disabled = fields.get('layout')!.value !== 'classic';
     for (const key of ['inboxWidth', 'inboxDensity', 'inboxKeys', 'inboxCSS'] as const) {
       fields.get(key)!.disabled = fields.get('layout')!.value !== 'inbox';

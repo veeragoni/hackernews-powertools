@@ -20,13 +20,13 @@ For a local checkout, run `python3 -m http.server 8000 --bind 127.0.0.1` in the 
 
 Press **J** to focus the first story. Use **J / K** or **↓ / ↑** to move between titles. **Enter** follows the focused link. With a story focused, **C** opens its HN discussion. On the front page, **P** opens the comment preview when available and **Esc** closes it.
 
-Use **[ / ]** for the previous or next story page and **H** to return to the front page from a story list, comment preview, or standalone HN discussion. If you are typing a reply, move focus out of the text box first. Press **?** or select **Shortcuts** in the HN header to see the keys. The classic and inbox layouts each have a keyboard shortcut toggle under **HN settings → Story layout**. Both preferences are saved in profiles.
+Use **[ / ]** for the previous or next story page and **H** to return to the front page from a story list, comment preview, or standalone HN discussion. The discussion header shows a clickable **H to go home** hint and a **Shortcuts** button. If you are typing a reply, move focus out of the text box first. Press **?** or select **Shortcuts** in the HN header to see the keys. The classic and inbox layouts each have a keyboard shortcut toggle under **HN settings → Story layout**. Both preferences are saved in profiles.
 
 ## Use the story inbox
 
 Open **HN settings → Story layout**, select **Story inbox**, and save. Click a story to load its native HN discussion alongside the list. HN’s comment navigation, collapse links, reply controls, and Power Tools discussion panel work in the reading pane. **Open in new tab** opens the current discussion separately. On a narrow screen, select a story to read it and use **← Stories** to return.
 
-Press **J** or **K** to select the next or previous story. With a story focused, **↓ / ↑** also move through the list. Press **Enter** to focus the discussion and scroll it with your usual reading keys. **Esc** returns focus to the selected story. Use **[** and **]** for previous and next story pages. Press **H** from either pane to return directly to the front page. The list footer also keeps **Home** and the available page links in reach. Press **?** or click **Shortcuts** for the key list. Shortcuts pause while you type a comment. You can turn them off under **HN settings → Story layout** and save that preference in a profile.
+Press **J** or **K** to select the next or previous story. With a story focused, **↓ / ↑** also move through the list. Press **Enter** to focus the discussion and scroll it with your usual reading keys. **Esc** returns focus to the selected story. Use **[** and **]** for previous and next story pages. Press **H** from either pane to return directly to the front page. The reading pane also shows **H to go home** and **Shortcuts**, including on narrow screens. The list footer keeps **Home** and the available page links in reach. Press **?** or click **Shortcuts** for the key list. Shortcuts pause while you type a comment. You can turn them off under **HN settings → Story layout** and save that preference in a profile.
 
 Drag the divider to resize the story list from 20% to 65% of the inbox. You can also focus the divider with **Tab** and use **← / →** for 1% steps or **Shift + ← / →** for 5% steps. The width is saved when you release the divider. Set an exact percentage or change row spacing in **Story layout**. Theme Studio palettes apply to both panes. **Custom inbox CSS** styles the inbox shell, including `.story-list`, `.story-row`, `.story-source`, `.story-title`, `.story-meta`, and `.discussion-header`. For example:
 
@@ -46,6 +46,14 @@ Use **More threads** to reveal additional threads. If HN paginates a long discus
 The reader stays open while you scroll. Press **Esc**, select **×**, or click outside to close it. The original comment link and **Open discussion** take you to HN’s standalone discussion page. With the comment link focused, press **↓** to move keyboard focus into the reader.
 
 ![The classic front page with an open comment preview](docs/screenshots/comment-preview.png)
+
+## Navigate a discussion
+
+Press **N / P** to focus the next or previous visible comment. Use **. / ,** to move between top-level threads, **U** to go to the parent comment and **X** to collapse or expand the current branch. These keys work on a discussion page and inside the inbox reading pane. On a standalone discussion page, **J / K** also move between comments. In the inbox, **J / K** switch stories.
+
+Select **Shortcuts** in the discussion header or press **?** for the key list. The **H to go home** link also works with a click or tap.
+
+In **Hacker News tools → Shared links**, selecting a URL or **View a mention** opens it in a new tab so you can keep reading. Change this under **HN settings → Hacker News tools → Open shared links and mentions in a new tab**.
 
 ## Save, switch, and share profiles
 

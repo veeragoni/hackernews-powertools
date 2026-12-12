@@ -104,8 +104,13 @@
 #hnmain .hnt-classic-keys tr.athing:has(.titleline > a:focus-visible) + tr {
   background: var(--hnt-op-bg);
 }
+#hnmain .comment-tree tr.comtr[tabindex="-1"]:focus-visible .comhead {
+  outline: 2px solid var(--hnt-focus);
+  outline-offset: 2px;
+  background: var(--hnt-op-bg);
+}
 
-#hnmain :is(#hnt-settings-button, #hnt-classic-shortcuts) {
+#hnmain :is(#hnt-settings-button, #hnt-classic-shortcuts, .hnt-discussion-shortcuts button) {
   margin-inline-start: .55em;
   padding: .15em .45em;
   border: 1px solid #482c1d;

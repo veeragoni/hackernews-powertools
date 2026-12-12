@@ -1,5 +1,6 @@
-import { element } from './hn.js';
+import { element, link } from './hn.js';
 import { settings } from './settings.js';
+import { commentBindings, navigateComment } from './comment-shortcuts.js';
 
 export function shortcutTarget(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey ||
@@ -10,21 +11,55 @@ export function shortcutTarget(event: KeyboardEvent) {
   return target;
 }
 
-export function setupDiscussionHomeShortcut() {
+export function discussionShortcutControls(trigger: HTMLButtonElement) {
+  const controls = element('span');
+  controls.className = 'hnt-discussion-shortcuts';
+  const home = link('', '/');
+  home.append(element('kbd', 'H'), ' to go home');
+  controls.append(home, trigger);
+  return controls;
+}
+
+export function setupDiscussionShortcuts() {
   if (window !== window.top || location.pathname !== '/item') return;
+  const { trigger, help } = shortcutHelp('Discussion', [
+    ['J / K', 'Next / previous visible comment'],
+    ...commentBindings,
+    ['H', 'Return to the front page'],
+    ['?', 'Show keyboard shortcuts'],
+    ['Esc', 'Close shortcut help'],
+  ]);
+  const controls = discussionShortcutControls(trigger);
+  document.querySelector('#hnmain .pagetop')?.append(controls);
+  document.body.append(help);
+  const enabled = () => settings.layout === 'inbox' ? settings.inboxKeys : settings.classicKeys;
   document.addEventListener('keydown', event => {
-    if (event.key.toLowerCase() !== 'h' || !shortcutTarget(event)) return;
-    const enabled = settings.layout === 'inbox' ? settings.inboxKeys : settings.classicKeys;
-    if (!enabled) return;
+    const key = event.key.toLowerCase();
+    if (!enabled()) return;
+    const target = shortcutTarget(event);
+    if (!target) return;
+    if (key === '?') help.showModal();
+    else if (key === 'h') {
+      if (!event.repeat) location.assign('/');
+    } else if (!navigateComment(key === 'j' ? 'n' : key === 'k' ? 'p' : key, target, event.repeat)) return;
     event.preventDefault();
-    if (!event.repeat) location.assign('/');
   });
+  return () => {
+    controls.hidden = !enabled();
+    if (controls.hidden && help.open) help.close();
+  };
+}
+
+export function shortcutTrigger(help: HTMLDialogElement) {
+  const trigger = element('button', 'Shortcuts');
+  trigger.type = 'button';
+  trigger.className = 'shortcut-trigger';
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.addEventListener('click', () => help.showModal());
+  return trigger;
 }
 
 export function shortcutHelp(mode: string, bindings: string[][]) {
-  const trigger = element('button', 'Shortcuts');
-  trigger.className = 'shortcut-trigger';
-  trigger.setAttribute('aria-haspopup', 'dialog');
   const help = element('dialog');
   help.className = 'hnt-shortcut-help';
   help.setAttribute('aria-label', mode + ' keyboard shortcuts');
@@ -37,6 +72,5 @@ export function shortcutHelp(mode: string, bindings: string[][]) {
   const close = element('button', 'Close');
   close.addEventListener('click', () => help.close());
   help.append(element('h2', mode + ' shortcuts'), keys, close);
-  trigger.addEventListener('click', () => help.showModal());
-  return { trigger, help };
+  return { trigger: shortcutTrigger(help), help };
 }

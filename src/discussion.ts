@@ -133,7 +133,17 @@ function addThreadOverview(tools: HTMLElement) {
     for (const [href, { firstComment, comments }] of shared) {
       const item = element('li');
       const countText = comments.size === 1 ? '1 comment' : `${comments.size} comments`;
-      item.append(link(href, href), ` · ${countText} · `, link('View a mention', `/item?id=${firstComment}`));
+      const url = link(href, href);
+      const mention = link('View a mention', `/item?id=${firstComment}`);
+      if (settings.sharedLinksNewTab) {
+        for (const anchor of [url, mention]) {
+          anchor.target = '_blank';
+          anchor.rel = 'noopener';
+        }
+      } else if (url.origin !== location.origin && window !== window.top) {
+        url.target = '_top';
+      }
+      item.append(url, ` · ${countText} · `, mention);
       items.append(item);
     }
     if (!shared.size) items.append(element('li', 'No shared links found in comments.'));

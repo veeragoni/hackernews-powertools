@@ -4,12 +4,13 @@ import { renderDiscussion } from './discussion.js';
 import { renderFavicons } from './favicons.js';
 import { storyListing } from './story-listing.js';
 import { setupClassicShortcuts } from './classic-shortcuts.js';
-import { setupDiscussionHomeShortcut } from './shortcuts.js';
+import { setupDiscussionShortcuts } from './shortcuts.js';
 import { setupInbox } from './inbox.js';
 import { setupCommentPeek } from './hover-reader.js';
 import { setSettings, readSettings, storageKey } from './settings.js';
 
 let refreshInbox: ReturnType<typeof setupInbox>;
+let refreshDiscussionShortcuts: ReturnType<typeof setupDiscussionShortcuts>;
 let refreshClassic: ReturnType<typeof setupClassicShortcuts> | undefined;
 let peek: ReturnType<typeof setupCommentPeek>;
 function refreshPage() {
@@ -17,6 +18,7 @@ function refreshPage() {
   peek?.refresh();
   refreshClassic?.();
   refreshInbox?.();
+  refreshDiscussionShortcuts?.();
   renderFavicons();
   renderDiscussion();
 }
@@ -26,7 +28,7 @@ function setupPage() {
     document.documentElement.classList.add('hnt-inbox-frame');
   }
   setupSettings(refreshPage);
-  setupDiscussionHomeShortcut();
+  refreshDiscussionShortcuts = setupDiscussionShortcuts();
   peek = setupCommentPeek();
   const listing = storyListing();
   if (listing) {

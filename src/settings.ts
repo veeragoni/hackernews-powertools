@@ -32,6 +32,7 @@ export const defaults = {
   muteGreenNames: true,
   discussion: true,
   sharedLinks: true,
+  sharedLinksNewTab: true,
   participantCount: true,
   discussionOpen: false,
   users: true,
