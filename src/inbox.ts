@@ -86,9 +86,8 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
   let frame: HTMLIFrameElement | undefined;
   let visible = stories;
   const empty = labeled('p', 'empty-results', 'No stories match these filters.');
-  const explorer = storyExplorer(stories, matches => {
+  const explorer = storyExplorer(stories, storyRows, matches => {
     visible = matches;
-    storyRows.replaceChildren(...matches.map(story => story.anchor));
     if (!matches.length) storyRows.append(empty);
     total.textContent = matches.length + ' of ' + stories.length + ' stories';
     if (active && !matches.some(story => story.anchor === active)) {
@@ -224,6 +223,7 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
       explorer.refresh();
     } else {
       if (changed) {
+        storyRows.classList.remove('story-graph');
         visible = stories;
         storyRows.replaceChildren(...stories.map(story => story.anchor));
         inbox.classList.remove('list-only');

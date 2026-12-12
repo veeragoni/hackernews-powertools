@@ -28,6 +28,10 @@ Choose **HN settings → Story layout → Story list view → Story explorer**. 
 
 Select a card to read its native HN discussion. **Esc** returns to your filtered results. With inbox shortcuts enabled, **/** focuses search, **↓** moves from search to the first match, and **Enter** opens it. On a phone, tap **Filters** to open the rail. The layout works with your existing color theme and shareable profile.
 
+In Story explorer, switch from **Cards** to **Graph**. Each line connects a story to its source, submitter, or story type. Click a group to focus it, select a story to read its discussion, or choose **Show all groups** to zoom back out. Search and filters apply to both views. You can save **Explorer default view** and **Default graph grouping** in HN settings or a profile.
+
+![Story explorer graph connecting stories to sources](docs/screenshots/story-explorer-graph.png)
+
 ![Story explorer with filters, search and story cards](docs/screenshots/story-explorer.png)
 
 ## Use the story inbox
@@ -67,7 +71,7 @@ In **Hacker News tools → Shared links**, selecting a URL or **View a mention**
 
 ## Summarize a discussion on your device
 
-Open **Hacker News tools → Thread summary** and select **Generate summary**. On first use, Chrome may offer **Download model and summarize**. The model reads the published comments, including replies across HN pages, and generates key points locally. The result shows how many comments it covers and flags incomplete pagination. You can cancel a summary in progress.
+Open **Hacker News tools → Thread summary** and select **Generate summary**. On first use, Chrome may offer **Download model and summarize**. Chrome reuses the downloaded model for later summaries. The model reads the published comments, including replies across HN pages, and generates key points locally. The result shows how many comments it covers and flags incomplete pagination. You can cancel a summary in progress.
 
 Under **HN settings → Hacker News tools**, you can hide the summary or choose its length. These preferences travel with your profile. Availability depends on Chrome and your device. [Chrome Summarizer API and device requirements](https://developer.chrome.com/docs/ai/summarizer-api)
 

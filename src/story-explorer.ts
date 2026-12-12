@@ -1,4 +1,5 @@
 import { element } from './hn.js';
+import { storyGraph } from './story-graph.js';
 import { choices, settings } from './settings.js';
 
 interface ExplorerStory {
@@ -11,7 +12,7 @@ interface ExplorerStory {
   anchor: HTMLAnchorElement;
 }
 
-export function storyExplorer<T extends ExplorerStory>(stories: T[], update: (matches: T[]) => void) {
+export function storyExplorer<T extends ExplorerStory>(stories: T[], rows: HTMLElement, update: (matches: T[]) => void) {
   const rail = element('details');
   rail.className = 'filters';
   const narrow = matchMedia('(max-width: 860px)');
@@ -68,7 +69,38 @@ export function storyExplorer<T extends ExplorerStory>(stories: T[], update: (ma
   const sort = element('select');
   sort.setAttribute('aria-label', 'Sort stories');
   for (const [value, label] of choices.explorerSort) sort.add(new Option(label, value));
-  toolbar.append(search, sort);
+  const views = element('div');
+  views.className = 'explorer-views';
+  views.setAttribute('role', 'group');
+  views.setAttribute('aria-label', 'Explorer view');
+  let view = 'cards';
+  let focusedGroup = '';
+  for (const [value, label] of choices.explorerView) {
+    const button = element('button', label);
+    button.type = 'button';
+    button.value = value;
+    button.addEventListener('click', () => {
+      view = value;
+      focusedGroup = '';
+      apply();
+    });
+    views.append(button);
+  }
+  const graphTools = element('div');
+  graphTools.className = 'graph-tools';
+  const relationLabel = element('label', 'Connect stories by ');
+  const relation = element('select');
+  for (const [value, text] of choices.graphRelation) relation.add(new Option(text, value));
+  relationLabel.append(relation);
+  const resetGroup = element('button', 'Show all groups');
+  resetGroup.type = 'button';
+  resetGroup.addEventListener('click', () => {
+    focusedGroup = '';
+    apply();
+    relation.focus();
+  });
+  graphTools.append(relationLabel, resetGroup);
+  toolbar.append(search, sort, views, graphTools);
 
   function apply() {
     const fields = new FormData(form);
@@ -83,19 +115,52 @@ export function storyExplorer<T extends ExplorerStory>(stories: T[], update: (ma
     if (sort.value === 'points') matches.sort((a, b) => b.points - a.points);
     if (sort.value === 'comments') matches.sort((a, b) => b.comments - a.comments);
     clear.disabled = !(kind || minimum || domain.value || terms.length);
-    update(matches);
+    for (const button of views.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.value === view));
+    }
+    const graph = view === 'graph';
+    graphTools.hidden = !graph;
+    resetGroup.hidden = !focusedGroup;
+    rows.classList.toggle('story-graph', graph);
+    if (graph) {
+      const result = storyGraph(matches, relation.value, focusedGroup, name => {
+        const oldName = focusedGroup;
+        focusedGroup = name;
+        apply();
+        rows.querySelector<HTMLElement>('[data-group="' + CSS.escape(name || oldName) + '"]')?.focus();
+      });
+      rows.replaceChildren(...(result.ordered.length ? [result.graph] : []));
+      update(result.ordered);
+    } else {
+      rows.replaceChildren(...matches.map(story => story.anchor));
+      update(matches);
+    }
   }
-  form.addEventListener('change', apply);
-  search.addEventListener('input', apply);
+  function refilter() {
+    focusedGroup = '';
+    apply();
+  }
+  form.addEventListener('change', refilter);
+  search.addEventListener('input', refilter);
+  relation.addEventListener('change', refilter);
   sort.addEventListener('change', apply);
   clear.addEventListener('click', () => {
     form.reset();
     search.value = '';
-    apply();
+    refilter();
     search.focus();
   });
   let defaultSort: string;
+  let defaultView: string;
+  let defaultRelation: string;
   return { rail, toolbar, search, refresh() {
+    if (defaultView !== settings.explorerView || defaultRelation !== settings.graphRelation) {
+      defaultView = settings.explorerView;
+      defaultRelation = settings.graphRelation;
+      view = defaultView;
+      relation.value = defaultRelation;
+      focusedGroup = '';
+    }
     if (defaultSort !== settings.explorerSort) {
       defaultSort = settings.explorerSort;
       sort.value = defaultSort;

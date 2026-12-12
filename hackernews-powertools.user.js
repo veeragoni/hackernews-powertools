@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News Power Tools
 // @namespace    https://news.ycombinator.com/
-// @version      1.16.0
+// @version      1.17.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -140,6 +140,8 @@
   var inboxWidthRange = { min: 20, max: 65 };
   var defaults = {
     layout: "classic",
+    explorerView: "cards",
+    graphRelation: "source",
     explorerSort: "rank",
     inboxWidth: "34",
     classicKeys: true,
@@ -184,6 +186,8 @@
   };
   var choices = {
     layout: [["classic", "Classic with hover reader"], ["inbox", "Story inbox"], ["explorer", "Story explorer"]],
+    explorerView: [["cards", "Cards"], ["graph", "Graph"]],
+    graphRelation: [["source", "Source"], ["author", "Submitter"], ["kind", "Story type"]],
     explorerSort: [["rank", "HN rank"], ["points", "Most points"], ["comments", "Most comments"]],
     inboxDensity: [["compact", "Compact"], ["comfortable", "Comfortable"]],
     theme: [["dark", "Dark"], ["light", "Light"], ["system", "Match system"]],
@@ -1080,6 +1084,8 @@
     const layout = group(form, "Story layout");
     addField(layout, "layout", "Story list view", choices.layout);
     addField(layout, "classicKeys", "Enable classic keyboard shortcuts");
+    addField(layout, "explorerView", "Explorer default view", choices.explorerView);
+    addField(layout, "graphRelation", "Default graph grouping", choices.graphRelation);
     addField(layout, "explorerSort", "Explorer default sort", choices.explorerSort);
     const width = element("input");
     width.type = "number";
@@ -1155,7 +1161,9 @@
     function updateDisabledFields() {
       fields.get("summaryLength").disabled = !fields.get("threadSummary").checked;
       fields.get("sharedLinksNewTab").disabled = !fields.get("sharedLinks").checked;
-      fields.get("explorerSort").disabled = fields.get("layout").value !== "explorer";
+      for (const key of ["explorerView", "graphRelation", "explorerSort"]) {
+        fields.get(key).disabled = fields.get("layout").value !== "explorer";
+      }
       fields.get("classicKeys").disabled = fields.get("layout").value !== "classic";
       for (const key of ["inboxWidth", "inboxDensity", "inboxKeys", "inboxCSS"]) {
         fields.get(key).disabled = fields.get("layout").value === "classic";
@@ -2030,8 +2038,47 @@
     };
   }
 
+  // src/story-graph.ts
+  function storyGraph(matches, relation, focused, choose) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const story of matches) {
+      const name = relation === "author" ? story.author || "Submitter unlisted" : relation === "kind" ? story.kind : story.url.hostname.replace(/^www\./, "");
+      const group = groups.get(name);
+      if (group) group.push(story);
+      else groups.set(name, [story]);
+    }
+    const graph = element("div");
+    graph.className = "graph-network";
+    const ordered = [];
+    for (const [name, stories] of groups) {
+      if (focused && name !== focused) continue;
+      const cluster = element("section");
+      cluster.className = "graph-cluster";
+      cluster.setAttribute("aria-label", name);
+      const hub = element("button");
+      hub.type = "button";
+      hub.className = "graph-hub";
+      hub.dataset.group = name;
+      hub.setAttribute("aria-pressed", String(name === focused));
+      hub.title = focused ? "Show all groups" : "Focus this group";
+      hub.append(element("strong", name), element("small", stories.length === 1 ? "1 story" : stories.length + " stories"));
+      hub.addEventListener("click", () => choose(focused ? "" : name));
+      const branches = element("ul");
+      branches.className = "graph-branches";
+      for (const story of stories) {
+        const branch = element("li");
+        branch.append(story.anchor);
+        branches.append(branch);
+        ordered.push(story);
+      }
+      cluster.append(hub, branches);
+      graph.append(cluster);
+    }
+    return { graph, ordered };
+  }
+
   // src/story-explorer.ts
-  function storyExplorer(stories, update) {
+  function storyExplorer(stories, rows, update) {
     const rail = element("details");
     rail.className = "filters";
     const narrow = matchMedia("(max-width: 860px)");
@@ -2086,7 +2133,38 @@
     const sort = element("select");
     sort.setAttribute("aria-label", "Sort stories");
     for (const [value, label] of choices.explorerSort) sort.add(new Option(label, value));
-    toolbar.append(search, sort);
+    const views = element("div");
+    views.className = "explorer-views";
+    views.setAttribute("role", "group");
+    views.setAttribute("aria-label", "Explorer view");
+    let view = "cards";
+    let focusedGroup = "";
+    for (const [value, label] of choices.explorerView) {
+      const button = element("button", label);
+      button.type = "button";
+      button.value = value;
+      button.addEventListener("click", () => {
+        view = value;
+        focusedGroup = "";
+        apply();
+      });
+      views.append(button);
+    }
+    const graphTools = element("div");
+    graphTools.className = "graph-tools";
+    const relationLabel = element("label", "Connect stories by ");
+    const relation = element("select");
+    for (const [value, text] of choices.graphRelation) relation.add(new Option(text, value));
+    relationLabel.append(relation);
+    const resetGroup = element("button", "Show all groups");
+    resetGroup.type = "button";
+    resetGroup.addEventListener("click", () => {
+      focusedGroup = "";
+      apply();
+      relation.focus();
+    });
+    graphTools.append(relationLabel, resetGroup);
+    toolbar.append(search, sort, views, graphTools);
     function apply() {
       const fields = new FormData(form);
       const kind = fields.get("kind");
@@ -2099,19 +2177,52 @@
       if (sort.value === "points") matches.sort((a, b) => b.points - a.points);
       if (sort.value === "comments") matches.sort((a, b) => b.comments - a.comments);
       clear.disabled = !(kind || minimum || domain.value || terms.length);
-      update(matches);
+      for (const button of views.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(button.value === view));
+      }
+      const graph = view === "graph";
+      graphTools.hidden = !graph;
+      resetGroup.hidden = !focusedGroup;
+      rows.classList.toggle("story-graph", graph);
+      if (graph) {
+        const result = storyGraph(matches, relation.value, focusedGroup, (name) => {
+          const oldName = focusedGroup;
+          focusedGroup = name;
+          apply();
+          rows.querySelector('[data-group="' + CSS.escape(name || oldName) + '"]')?.focus();
+        });
+        rows.replaceChildren(...result.ordered.length ? [result.graph] : []);
+        update(result.ordered);
+      } else {
+        rows.replaceChildren(...matches.map((story) => story.anchor));
+        update(matches);
+      }
     }
-    form.addEventListener("change", apply);
-    search.addEventListener("input", apply);
+    function refilter() {
+      focusedGroup = "";
+      apply();
+    }
+    form.addEventListener("change", refilter);
+    search.addEventListener("input", refilter);
+    relation.addEventListener("change", refilter);
     sort.addEventListener("change", apply);
     clear.addEventListener("click", () => {
       form.reset();
       search.value = "";
-      apply();
+      refilter();
       search.focus();
     });
     let defaultSort;
+    let defaultView;
+    let defaultRelation;
     return { rail, toolbar, search, refresh() {
+      if (defaultView !== settings.explorerView || defaultRelation !== settings.graphRelation) {
+        defaultView = settings.explorerView;
+        defaultRelation = settings.graphRelation;
+        view = defaultView;
+        relation.value = defaultRelation;
+        focusedGroup = "";
+      }
       if (defaultSort !== settings.explorerSort) {
         defaultSort = settings.explorerSort;
         sort.value = defaultSort;
@@ -2259,7 +2370,131 @@
   }
 
   // src/story-explorer.css
-  var story_explorer_default = '.story-kind { display: none; }\n.explorer {\n  --canvas: color-mix(in srgb, var(--hnt-control) 96%, var(--hnt-text));\n  --rule: color-mix(in srgb, var(--hnt-control) 82%, var(--hnt-text));\n  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;\n  display: grid; grid-template-columns: clamp(148px, 16vw, 220px) minmax(0, 1fr);\n  background: var(--canvas); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden;\n}\n.explorer .inbox { border: 0; border-radius: 0; }\n.explorer .story-list { background: var(--canvas); }\n.explorer .list-header { border: 0; padding: 18px 18px 8px; }\n.explorer .list-header h2 { font-size: 23px; }\n.explorer .list-header span { font: 12px var(--mono); }\n.explorer .filters {\n  min-width: 0; overflow: auto; max-height: max(360px, calc(100dvh - 72px));\n  padding: 20px 16px; border-inline-end: 1px solid var(--rule);\n}\n.filters summary { font-weight: 650; cursor: pointer; }\n.filters fieldset { border: 0; padding: 0; margin: 20px 0; }\n.filters legend, .source-filter {\n  color: var(--hnt-muted); font: 650 11px/1.6 system-ui, sans-serif;\n  text-transform: uppercase; letter-spacing: .075em;\n}\n.filters legend { margin-bottom: 6px; }\n.filters fieldset label {\n  display: flex; align-items: center; gap: 7px; border: 1px solid transparent;\n  border-radius: 6px; padding: 4px 6px; font-size: 13px; cursor: pointer;\n}\n.filters fieldset label:has(:checked) { background: var(--hnt-control); border-color: var(--rule); font-weight: 650; }\n.filters input { accent-color: var(--hnt-focus); margin: 0; width: 12px; height: 12px; }\n.filters small { margin-inline-start: auto; color: var(--hnt-muted); font: 11px var(--mono); }\n.explorer :is(select, input[type=search], .clear-filters) {\n  border: 1px solid var(--rule); background: var(--hnt-control); color: var(--hnt-text);\n  border-radius: 7px; font: 13px system-ui, sans-serif; padding: 7px 9px;\n}\n.source-filter select { display: block; width: 100%; margin-top: 5px; }\n.clear-filters { margin-top: 14px; cursor: pointer; }\n.clear-filters:disabled { opacity: .5; cursor: default; }\n.explorer-toolbar { display: flex; flex-wrap: wrap; gap: 7px; padding: 2px 18px 10px; }\n.explorer-toolbar input { flex: 1 1 150px; min-width: 0; }\n.explorer-toolbar select { max-width: 100%; }\n.explorer .story-rows {\n  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));\n  align-content: start; gap: 10px; padding: 4px 16px 16px;\n}\n.explorer .story-row {\n  display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: var(--row-padding) 15px;\n  background: var(--hnt-control); border: 1px solid var(--rule); border-radius: 10px;\n}\n.explorer .story-row:is(:hover, [aria-current=true]) { border-color: var(--hnt-focus); }\n.explorer .story-row[aria-current=true] { box-shadow: inset 3px 0 var(--hnt-focus); }\n.explorer .story-source { margin: 0; font: 12px var(--mono); overflow-wrap: anywhere; }\n.explorer .story-kind {\n  display: inline; white-space: nowrap; margin-inline-start: auto; padding: 2px 5px;\n  background: var(--canvas); color: var(--hnt-muted); border-radius: 4px; font-size: 10px;\n}\n.explorer .story-kind:is([data-kind="Show HN"], [data-kind="Ask HN"]) {\n  color: var(--hnt-focus); background: color-mix(in srgb, var(--hnt-focus) 10%, var(--hnt-control));\n}\n.explorer .story-meta { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: auto; font: 11px/1.5 var(--mono); }\n.explorer .empty-results { color: var(--hnt-muted); margin: 12px 2px; }\n.explorer .back { display: inline; }\n@media (max-width: 860px) {\n  .explorer { display: block; }\n  .explorer .filters { padding: 8px 14px; border: 0; border-bottom: 1px solid var(--rule); max-height: 36dvh; }\n  .explorer .filters fieldset { margin: 10px 0; }\n  .explorer:has(.reading) .filters { display: none; }\n  .explorer .inbox { height: calc(100dvh - 112px); }\n  .explorer:has(.filters[open]) .inbox:not(.reading) { height: 57dvh; }\n}\n';
+  var story_explorer_default = `.story-kind { display: none; }
+.explorer {
+  --canvas: color-mix(in srgb, var(--hnt-control) 96%, var(--hnt-text));
+  --rule: color-mix(in srgb, var(--hnt-control) 82%, var(--hnt-text));
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  display: grid; grid-template-columns: clamp(148px, 16vw, 220px) minmax(0, 1fr);
+  background: var(--canvas); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden;
+}
+.explorer .inbox { border: 0; border-radius: 0; }
+.explorer .story-list { background: var(--canvas); }
+.explorer .list-header { border: 0; padding: 18px 18px 8px; }
+.explorer .list-header h2 { font-size: 23px; }
+.explorer .list-header span { font: 12px var(--mono); }
+.explorer .filters {
+  min-width: 0; overflow: auto; max-height: max(360px, calc(100dvh - 72px));
+  padding: 20px 16px; border-inline-end: 1px solid var(--rule);
+}
+.filters summary { font-weight: 650; cursor: pointer; }
+.filters fieldset { border: 0; padding: 0; margin: 20px 0; }
+.filters legend, .source-filter {
+  color: var(--hnt-muted); font: 650 11px/1.6 system-ui, sans-serif;
+  text-transform: uppercase; letter-spacing: .075em;
+}
+.filters legend { margin-bottom: 6px; }
+.filters fieldset label {
+  display: flex; align-items: center; gap: 7px; border: 1px solid transparent;
+  border-radius: 6px; padding: 4px 6px; font-size: 13px; cursor: pointer;
+}
+.filters fieldset label:has(:checked) { background: var(--hnt-control); border-color: var(--rule); font-weight: 650; }
+.filters input { accent-color: var(--hnt-focus); margin: 0; width: 12px; height: 12px; }
+.filters small { margin-inline-start: auto; color: var(--hnt-muted); font: 11px var(--mono); }
+.explorer :is(select, input[type=search], .clear-filters) {
+  border: 1px solid var(--rule); background: var(--hnt-control); color: var(--hnt-text);
+  border-radius: 7px; font: 13px system-ui, sans-serif; padding: 7px 9px;
+}
+.source-filter select { display: block; width: 100%; margin-top: 5px; }
+.clear-filters { margin-top: 14px; cursor: pointer; }
+.clear-filters:disabled { opacity: .5; cursor: default; }
+.explorer-toolbar { display: flex; flex-wrap: wrap; gap: 7px; padding: 2px 18px 10px; }
+.explorer-toolbar input { flex: 1 1 150px; min-width: 0; }
+.explorer-toolbar select { max-width: 100%; }
+.explorer .story-rows {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  align-content: start; gap: 10px; padding: 4px 16px 16px;
+}
+.explorer .story-row {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: var(--row-padding) 15px;
+  background: var(--hnt-control); border: 1px solid var(--rule); border-radius: 10px;
+}
+.explorer .story-row:is(:hover, [aria-current=true]) { border-color: var(--hnt-focus); }
+.explorer .story-row[aria-current=true] { box-shadow: inset 3px 0 var(--hnt-focus); }
+.explorer .story-source { margin: 0; font: 12px var(--mono); overflow-wrap: anywhere; }
+.explorer .story-kind {
+  display: inline; white-space: nowrap; margin-inline-start: auto; padding: 2px 5px;
+  background: var(--canvas); color: var(--hnt-muted); border-radius: 4px; font-size: 10px;
+}
+.explorer .story-kind:is([data-kind="Show HN"], [data-kind="Ask HN"]) {
+  color: var(--hnt-focus); background: color-mix(in srgb, var(--hnt-focus) 10%, var(--hnt-control));
+}
+.explorer .story-meta { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: auto; font: 11px/1.5 var(--mono); }
+.explorer .empty-results { color: var(--hnt-muted); margin: 12px 2px; }
+.explorer .back { display: inline; }
+@media (max-width: 860px) {
+  .explorer { display: block; }
+  .explorer .filters { padding: 8px 14px; border: 0; border-bottom: 1px solid var(--rule); max-height: 36dvh; }
+  .explorer .filters fieldset { margin: 10px 0; }
+  .explorer:has(.reading) .filters { display: none; }
+  .explorer .inbox { height: calc(100dvh - 112px); }
+  .explorer:has(.filters[open]) .inbox:not(.reading) { height: 57dvh; }
+}
+
+.explorer-views {
+  display: inline-flex; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden;
+  background: var(--hnt-control);
+}
+.explorer-views button, .graph-tools button {
+  cursor: pointer; font: 600 12px system-ui, sans-serif; padding: 6px 10px;
+  border: 0; background: transparent; color: var(--hnt-muted);
+}
+.explorer-views [aria-pressed=true] {
+  color: var(--hnt-focus); background: color-mix(in srgb, var(--hnt-focus) 13%, var(--hnt-control));
+}
+.graph-tools { flex: 1 0 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.graph-tools button { color: var(--hnt-focus); text-decoration: underline; }
+.explorer .story-rows.story-graph {
+  display: block; padding: 16px; border-top: 1px solid var(--rule);
+  background-image: radial-gradient(var(--rule) 1px, transparent 1px); background-size: 12px 12px;
+}
+.graph-network {
+  columns: 450px 2; column-gap: 26px;
+  --edge: color-mix(in srgb, var(--hnt-focus) 58%, var(--hnt-control));
+}
+.graph-network:has(> :only-child) { columns: 1; }
+.graph-cluster {
+  display: inline-grid; grid-template-columns: minmax(0, 29%) minmax(0, 1fr);
+  width: 100%; margin-bottom: 22px; break-inside: avoid; align-items: start;
+}
+.graph-hub {
+  position: relative; margin-top: 5px; display: flex; flex-direction: column; align-items: flex-start;
+  min-width: 0; padding: 7px 10px; border: 1px solid var(--edge); border-radius: 9px;
+  background: color-mix(in srgb, var(--hnt-focus) 9%, var(--hnt-control)); color: var(--hnt-focus);
+  text-align: start; overflow-wrap: anywhere; font: 12px/1.4 var(--mono); cursor: pointer;
+}
+.graph-hub small { color: var(--hnt-muted); font: 11px/1.5 system-ui, sans-serif; }
+.graph-hub[aria-pressed=true] { outline: 2px solid var(--edge); }
+.graph-hub::after {
+  content: ''; position: absolute; left: 100%; top: 16px; width: 12px; border-top: 1px solid var(--edge);
+}
+.graph-branches { margin: 0; padding: 0 0 0 12px; list-style: none; }
+.graph-branches li { position: relative; padding: 0 0 8px 12px; }
+.graph-branches li::before, .graph-branches li::after { content: ''; position: absolute; left: 0; }
+.graph-branches li::before { top: 0; bottom: 0; border-left: 1px solid var(--edge); }
+.graph-branches li:first-child::before { top: 22px; }
+.graph-branches li:last-child::before { height: 22px; }
+.graph-branches li:only-child::before { display: none; }
+.graph-branches li::after { top: 22px; width: 12px; border-top: 1px solid var(--edge); }
+.explorer .story-graph .story-row { position: relative; gap: 3px; padding: 7px 10px; border-radius: 7px; }
+.story-graph .story-row::before {
+  content: ''; position: absolute; left: -4px; top: 18px; width: 6px; height: 6px;
+  border-radius: 50%; border: 1px solid var(--edge); background: var(--hnt-control);
+}
+.explorer .story-graph .story-source { display: none; }
+.explorer .story-graph .story-meta { border: 0; padding: 0; }
+.explorer .story-graph .story-title { font-size: 13px; }
+`;
 
   // src/inbox.css
   var inbox_default = `:host {
@@ -2408,9 +2643,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     let frame;
     let visible = stories;
     const empty = labeled("p", "empty-results", "No stories match these filters.");
-    const explorer = storyExplorer(stories, (matches) => {
+    const explorer = storyExplorer(stories, storyRows, (matches) => {
       visible = matches;
-      storyRows.replaceChildren(...matches.map((story) => story.anchor));
       if (!matches.length) storyRows.append(empty);
       total.textContent = matches.length + " of " + stories.length + " stories";
       if (active && !matches.some((story) => story.anchor === active)) {
@@ -2541,6 +2775,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
         explorer.refresh();
       } else {
         if (changed) {
+          storyRows.classList.remove("story-graph");
           visible = stories;
           storyRows.replaceChildren(...stories.map((story) => story.anchor));
           inbox.classList.remove("list-only");

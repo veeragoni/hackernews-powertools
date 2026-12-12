@@ -59,6 +59,8 @@ export function setupSettings(refreshPage: () => void) {
   const layout = group(form, 'Story layout');
   addField(layout, 'layout', 'Story list view', choices.layout);
   addField(layout, 'classicKeys', 'Enable classic keyboard shortcuts');
+  addField(layout, 'explorerView', 'Explorer default view', choices.explorerView);
+  addField(layout, 'graphRelation', 'Default graph grouping', choices.graphRelation);
   addField(layout, 'explorerSort', 'Explorer default sort', choices.explorerSort);
   const width = element('input');
   width.type = 'number';
@@ -145,7 +147,9 @@ export function setupSettings(refreshPage: () => void) {
   function updateDisabledFields() {
     fields.get('summaryLength')!.disabled = !(fields.get('threadSummary') as HTMLInputElement).checked;
     fields.get('sharedLinksNewTab')!.disabled = !(fields.get('sharedLinks') as HTMLInputElement).checked;
-    fields.get('explorerSort')!.disabled = fields.get('layout')!.value !== 'explorer';
+    for (const key of ['explorerView', 'graphRelation', 'explorerSort'] as const) {
+      fields.get(key)!.disabled = fields.get('layout')!.value !== 'explorer';
+    }
     fields.get('classicKeys')!.disabled = fields.get('layout')!.value !== 'classic';
     for (const key of ['inboxWidth', 'inboxDensity', 'inboxKeys', 'inboxCSS'] as const) {
       fields.get(key)!.disabled = fields.get('layout')!.value === 'classic';
