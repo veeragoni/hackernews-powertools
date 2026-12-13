@@ -4,29 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="A Tampermonkey userscript for Hacker News. Read a story beside its comments, collect links from a thread, and navigate with the keyboard.">
+  <meta name="description" content="Enhance Hacker News with keyboard shortcuts, custom themes, original-poster highlights, thread and commenter rankings, shared links, and optional AI summaries and Q&amp;A.">
   <title>Hacker News Power Tools</title>
-  <script src="landing.js?v=4"></script>
-  <link rel="stylesheet" href="landing.css?v=4">
+  <script src="landing.js?v=5"></script>
+  <link rel="stylesheet" href="landing.css?v=6">
 </head>
 <body>
   <header class="masthead">
+    <h1>Hacker News Power Tools</h1>
+    <div class="install">
+      <a class="primary" data-install href="releases/1.29.0/hackernews-powertools.user.js">Install userscript v1.29.0</a>
+      <span>Requires <a href="https://www.tampermonkey.net/">Tampermonkey</a>.</span>
+    </div>
     <nav aria-label="Site">
-      <a href="https://news.ycombinator.com/item?id=50867755">Show HN</a>
-      <a href="https://github.com/veeragoni/hackernews-powertools">GitHub</a>
-      <button type="button" id="theme" hidden>Theme · System</button>
+      <a class="icon-link" href="https://news.ycombinator.com/item?id=50867755" aria-label="Discussion on Hacker News" title="Discussion on Hacker News"><span class="hn-mark" aria-hidden="true">Y</span></a>
+      <a class="icon-link" href="https://github.com/veeragoni/hackernews-powertools" aria-label="GitHub repository" title="GitHub repository"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.42 7.42 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
+      <fieldset id="theme" aria-label="Site theme" hidden>
+        <label><input type="radio" name="theme" value="system" checked><span>System</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      </fieldset>
     </nav>
   </header>
 
   <main>
-    <header class="intro">
-      <h1>Hacker News Power Tools</h1>
-      <p>This userscript adds a two-pane inbox to Hacker News. Keep the classic front page if you prefer. Both layouts let you navigate by keyboard and find links people shared in a thread.</p>
-      <div class="install">
-        <a class="primary" data-install href="releases/1.29.0/hackernews-powertools.user.js">Install userscript v1.29.0</a>
-        <span>Requires <a href="https://www.tampermonkey.net/">Tampermonkey</a>.</span>
-      </div>
-    </header>
+    <div class="intro">
+      <p>Navigate Hacker News with keyboard shortcuts, read in dark mode, or build your own palette in Theme Studio. In a busy discussion, spot replies from the original poster, find the most active threads and commenters, and see the links people shared. Use optional AI to summarize the discussion or ask follow-up questions and trace answers back to the comments.</p>
+    </div>
 
     <section class="examples" aria-labelledby="features">
       <div class="index">
@@ -68,7 +72,7 @@
       <div class="screens">
         <figure id="views">
           <a href="screenshots/story-inbox.png"><img src="screenshots/story-inbox.png" width="1440" height="900" alt="Portable Markdown selected in the story list, with its nested HN replies in the right pane." fetchpriority="high"></a>
-          <figcaption>Select a story to read its HN comments beside the list. Drag the divider to set the width. The reading pane keeps HN’s reply and collapse controls.</figcaption>
+          <figcaption id="settings">After installation, reload <a href="https://news.ycombinator.com/">Hacker News</a> and choose <b>HN settings → Story layout → Story inbox</b>. Select a story to read its comments beside the list. Drag the divider to set the width. The reading pane keeps HN’s reply and collapse controls.</figcaption>
         </figure>
         <figure id="preview">
           <a href="screenshots/comment-preview.png"><img src="screenshots/comment-preview.png" width="1440" height="900" loading="lazy" alt="A preview over the story list shows top-level comments on the left and the selected replies on the right."></a>
@@ -156,11 +160,6 @@
           <figcaption>Open <b>HN settings → Profiles</b> to save a combination of layout, reading settings, custom CSS and palettes. Switch with <b>Apply profile</b>, or use <b>Export JSON</b> and <b>Import JSON</b> to share a setup. The built-in <b>Thread reader</b> profile is a starting point for reading full comments.</figcaption>
         </figure>
       </div>
-    </section>
-
-    <section id="settings" class="guide">
-      <h2>Enable the inbox</h2>
-      <p>After installation, reload <a href="https://news.ycombinator.com/">Hacker News</a>. Open <b>HN settings → Story layout</b>, set <b>Story list view</b> to <b>Story inbox</b>, and save.</p>
     </section>
   </main>
   <footer><a href="https://github.com/veeragoni/hackernews-powertools#readme">Full settings and keyboard guide</a><a href="https://github.com/veeragoni/hackernews-powertools/issues">Report an issue</a></footer>

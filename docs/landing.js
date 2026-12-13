@@ -1,6 +1,5 @@
 const themeKey = 'hn-power-tools-site-theme';
 const root = document.documentElement;
-const modes = ['system', 'light', 'dark'];
 
 function applyTheme(value) {
   root.dataset.theme = value === 'light' || value === 'dark' ? value : 'system';
@@ -14,20 +13,13 @@ try {
 
 document.addEventListener('DOMContentLoaded', () => {
   const theme = document.getElementById('theme');
-  function nextMode() {
-    return modes[(modes.indexOf(root.dataset.theme) + 1) % modes.length];
+  function syncThemeSwitch() {
+    theme.querySelector(`input[value="${root.dataset.theme}"]`).checked = true;
   }
-  function updateButton() {
-    const current = root.dataset.theme;
-    theme.textContent = 'Theme · ' + current[0].toUpperCase() + current.slice(1);
-    theme.title = 'Switch to ' + nextMode() + ' theme';
-    theme.setAttribute('aria-label', theme.textContent + '. ' + theme.title);
-  }
-  updateButton();
+  syncThemeSwitch();
   theme.hidden = false;
-  theme.addEventListener('click', () => {
-    applyTheme(nextMode());
-    updateButton();
+  theme.addEventListener('change', event => {
+    applyTheme(event.target.value);
     try {
       localStorage.setItem(themeKey, root.dataset.theme);
     } catch { /* The choice still applies to this page. */ }
@@ -35,7 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('storage', event => {
     if (event.key === themeKey || event.key === null) {
       applyTheme(event.newValue);
-      updateButton();
+      syncThemeSwitch();
     }
   });
 
