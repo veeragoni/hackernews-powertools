@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.33.0
+// @version      1.33.1
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -1400,6 +1400,24 @@
 
   // src/chatpanel.ts
   var completions = "/v1/chat/completions";
+  var canStream = true;
+  var StreamUnsupported = class extends Error {
+  };
+  var isStream = (body) => typeof body?.getReader === "function";
+  function textStream(text2) {
+    return new ReadableStream({ start(c) {
+      c.enqueue(new TextEncoder().encode(text2));
+      c.close();
+    } });
+  }
+  async function wholeBody(raw) {
+    const body = raw.response ?? null;
+    if (typeof body === "string" && body.trim()) return body;
+    if (body instanceof ArrayBuffer) return new TextDecoder().decode(body);
+    if (typeof Blob !== "undefined" && body instanceof Blob) return await body.text();
+    if (body && typeof body === "object" && !isStream(body)) return body;
+    return typeof raw.responseText === "string" && raw.responseText.trim() ? raw.responseText : null;
+  }
   function pairingKey(gateway) {
     return gateway === defaultGateway ? "chatpanel-pairing" : "chatpanel-pairing:" + gateway;
   }
@@ -1436,7 +1454,7 @@
     let reading;
     function startReading(result) {
       if (result.status >= 400 && result.status !== 401 && result.status !== 403) return;
-      if (!reading && result.response?.getReader && !controller.signal.aborted) {
+      if (!reading && isStream(result.response) && !controller.signal.aborted) {
         reading = readCompletion(result.response, controller.signal, onDelta).catch((error2) => {
           controller.abort(error2);
           throw error2;
@@ -1459,7 +1477,13 @@
       const raw = await untilAborted(pending, controller.signal);
       const status = raw.status;
       if (onDelta) startReading(raw);
-      const response = reading ? await untilAborted(reading, controller.signal) : raw.response;
+      let response = reading ? await untilAborted(reading, controller.signal) : raw.response;
+      if (onDelta && !reading && status >= 200 && status < 300) {
+        const body2 = await untilAborted(wholeBody(raw), controller.signal);
+        if (typeof body2 === "string") response = await untilAborted(readCompletion(textStream(body2), controller.signal, onDelta), controller.signal);
+        else if (body2) response = body2;
+        else throw new StreamUnsupported("This userscript manager returned no streamed reply.");
+      }
       if (status === 401 || status === 403) throw new Error(accessError(path, response, token));
       if (status < 200 || status >= 300) throw new Error(status ? "ChatPanel returned HTTP " + status + ". Check the selected model and gateway, then try again." : "Could not connect to " + gateway + ". Check the gateway URL and Tampermonkey permission.");
       return response;
@@ -1506,14 +1530,16 @@
     return "code";
   }
   async function chat(gateway, model, messages, signal, onDelta) {
-    const response = await request(
-      gateway,
-      completions,
-      signal,
-      { model, messages, stream: !!onDelta },
-      await pairedToken(gateway),
-      onDelta
-    );
+    const token = await pairedToken(gateway);
+    const ask = (stream) => request(gateway, completions, signal, { model, messages, stream: !!stream }, token, stream);
+    let response;
+    try {
+      response = await ask(onDelta && canStream ? onDelta : void 0);
+    } catch (error2) {
+      if (!(error2 instanceof StreamUnsupported)) throw error2;
+      canStream = false;
+      response = await ask();
+    }
     const answer = response?.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) throw new Error("ChatPanel returned an empty reply. Try another model.");
     return answer.trim();

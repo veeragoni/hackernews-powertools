@@ -4,6 +4,25 @@ import { defaultGateway } from './gateway-url.js';
 
 const completions = '/v1/chat/completions';
 
+// Set once a request asked for a stream and the userscript manager handed back nothing to read: every later chat on
+// this page asks for the whole reply instead of paying for a second agent run each time.
+let canStream = true;
+class StreamUnsupported extends Error {}
+const isStream = (body: unknown): body is ReadableStream<Uint8Array> =>
+  typeof (body as { getReader?: unknown } | null)?.getReader === 'function';
+function textStream(text: string) {
+  return new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode(text)); c.close(); } });
+}
+/** The whole body of a streamed request whose manager could not stream it: an SSE text, a parsed completion, or nothing. */
+async function wholeBody(raw: GMStreamResponse): Promise<string | object | null> {
+  const body = raw.response ?? null;
+  if (typeof body === 'string' && body.trim()) return body;
+  if (body instanceof ArrayBuffer) return new TextDecoder().decode(body);
+  if (typeof Blob !== 'undefined' && body instanceof Blob) return await body.text();
+  if (body && typeof body === 'object' && !isStream(body)) return body;
+  return typeof raw.responseText === 'string' && raw.responseText.trim() ? raw.responseText : null;
+}
+
 function pairingKey(gateway: string) {
   return gateway === defaultGateway ? 'chatpanel-pairing' : 'chatpanel-pairing:' + gateway;
 }
@@ -49,7 +68,7 @@ async function request<T>(gateway: string, path: string, signal: AbortSignal, bo
   let reading: Promise<unknown> | undefined;
   function startReading(result: GMStreamResponse) {
     if (result.status >= 400 && result.status !== 401 && result.status !== 403) return;
-    if (!reading && result.response?.getReader && !controller.signal.aborted) {
+    if (!reading && isStream(result.response) && !controller.signal.aborted) {
       reading = readCompletion(result.response, controller.signal, onDelta!).catch(error => {
         controller.abort(error);
         throw error;
@@ -73,7 +92,13 @@ async function request<T>(gateway: string, path: string, signal: AbortSignal, bo
     const raw = await untilAborted<GMStreamResponse | { status: number; response: T }>(pending, controller.signal);
     const status = raw.status;
     if (onDelta) startReading(raw as GMStreamResponse);
-    const response = reading ? await untilAborted(reading, controller.signal) : raw.response as T;
+    let response = reading ? await untilAborted(reading, controller.signal) : raw.response as T;
+    if (onDelta && !reading && status >= 200 && status < 300) {
+      const body = await untilAborted(wholeBody(raw as GMStreamResponse), controller.signal);
+      if (typeof body === 'string') response = await untilAborted(readCompletion(textStream(body), controller.signal, onDelta), controller.signal);
+      else if (body) response = body as T;
+      else throw new StreamUnsupported('This userscript manager returned no streamed reply.');
+    }
     if (status === 401 || status === 403) throw new Error(accessError(path, response, token));
     if (status < 200 || status >= 300) throw new Error(status
       ? 'ChatPanel returned HTTP ' + status + '. Check the selected model and gateway, then try again.'
@@ -125,8 +150,17 @@ export async function pair(gateway: string, input: string, signal: AbortSignal) 
 }
 
 export async function chat(gateway: string, model: string, messages: Message[], signal: AbortSignal, onDelta?: (text: string) => void) {
-  const response = await request<{ choices?: { message?: { content?: string } }[] }>(gateway, completions, signal,
-    { model, messages, stream: !!onDelta }, await pairedToken(gateway), onDelta);
+  type Completion = { choices?: { message?: { content?: string } }[] };
+  const token = await pairedToken(gateway);
+  const ask = (stream?: (text: string) => void) =>
+    request<Completion>(gateway, completions, signal, { model, messages, stream: !!stream }, token, stream);
+  let response: Completion;
+  try { response = await ask(onDelta && canStream ? onDelta : undefined); }
+  catch (error) {
+    if (!(error instanceof StreamUnsupported)) throw error;
+    canStream = false;
+    response = await ask();
+  }
   const answer = response?.choices?.[0]?.message?.content;
   if (typeof answer !== 'string' || !answer.trim()) throw new Error('ChatPanel returned an empty reply. Try another model.');
   return answer.trim();

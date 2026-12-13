@@ -5,7 +5,9 @@ declare module '*.css' {
 
 interface GMStreamResponse {
   status: number;
-  response: ReadableStream<Uint8Array> | null;
+  // A manager without stream support (Tampermonkey on mobile) answers the same request with the whole body, or nothing.
+  response: ReadableStream<Uint8Array> | string | ArrayBuffer | Blob | object | null;
+  responseText?: string;
 }
 declare const GM: {
   getValue(key: string, fallback: string): Promise<string>;
