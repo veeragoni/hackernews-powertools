@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.33.1
+// @version      1.34.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -1400,7 +1400,11 @@
 
   // src/chatpanel.ts
   var completions = "/v1/chat/completions";
-  var canStream = true;
+  var deliveryKey = "chatpanel-delivery";
+  var delivery;
+  async function currentDelivery() {
+    return delivery ??= await GM.getValue(deliveryKey, "") === "whole" ? "whole" : "stream";
+  }
   var StreamUnsupported = class extends Error {
   };
   var isStream = (body) => typeof body?.getReader === "function";
@@ -1415,8 +1419,19 @@
     if (typeof body === "string" && body.trim()) return body;
     if (body instanceof ArrayBuffer) return new TextDecoder().decode(body);
     if (typeof Blob !== "undefined" && body instanceof Blob) return await body.text();
-    if (body && typeof body === "object" && !isStream(body)) return body;
+    if (body && typeof body === "object" && !isStream(body) && ("choices" in body || "error" in body)) return body;
     return typeof raw.responseText === "string" && raw.responseText.trim() ? raw.responseText : null;
+  }
+  function managerReason(rejected) {
+    if (typeof rejected === "string") return rejected.slice(0, 160);
+    const r = rejected;
+    const text2 = [r?.error, r?.statusText].find((v) => typeof v === "string" && v.trim());
+    if (text2) return text2.slice(0, 160) + (typeof r?.status === "number" && r.status ? " (HTTP " + r.status + ")" : "");
+    try {
+      return JSON.stringify(rejected)?.slice(0, 160) || "";
+    } catch {
+      return "";
+    }
   }
   function pairingKey(gateway) {
     return gateway === defaultGateway ? "chatpanel-pairing" : "chatpanel-pairing:" + gateway;
@@ -1464,7 +1479,8 @@
       }
     }
     if (onDelta) headers.Accept = "text/event-stream, application/json";
-    const pending = onDelta ? GM.xmlHttpRequest({ ...options, method: "POST", data: JSON.stringify(body), responseType: "stream", onloadstart: startReading }) : GM.xmlHttpRequest({ ...options, method: body ? "POST" : "GET", data: body && JSON.stringify(body), responseType: "json" });
+    const data = body && JSON.stringify(body);
+    const pending = onDelta ? GM.xmlHttpRequest({ ...options, method: "POST", data, responseType: "stream", onloadstart: startReading }) : GM.xmlHttpRequest({ ...options, method: body ? "POST" : "GET", data, responseType: "json" });
     const abort = () => controller.abort(signal.reason);
     const stop = () => pending.abort();
     const timeout = window.setTimeout(
@@ -1480,9 +1496,14 @@
       let response = reading ? await untilAborted(reading, controller.signal) : raw.response;
       if (onDelta && !reading && status >= 200 && status < 300) {
         const body2 = await untilAborted(wholeBody(raw), controller.signal);
-        if (typeof body2 === "string") response = await untilAborted(readCompletion(textStream(body2), controller.signal, onDelta), controller.signal);
-        else if (body2) response = body2;
-        else throw new StreamUnsupported("This userscript manager returned no streamed reply.");
+        let text2 = "";
+        if (typeof body2 === "string") {
+          response = await untilAborted(readCompletion(textStream(body2), controller.signal, (t) => {
+            text2 += t;
+            onDelta(t);
+          }), controller.signal);
+        } else if (body2) response = body2;
+        if (!body2 || typeof body2 === "string" && !text2.trim()) throw new StreamUnsupported("This userscript manager returned no streamed reply.");
       }
       if (status === 401 || status === 403) throw new Error(accessError(path, response, token));
       if (status < 200 || status >= 300) throw new Error(status ? "ChatPanel returned HTTP " + status + ". Check the selected model and gateway, then try again." : "Could not connect to " + gateway + ". Check the gateway URL and Tampermonkey permission.");
@@ -1490,7 +1511,9 @@
     } catch (error2) {
       if (controller.signal.aborted) throw controller.signal.reason;
       if (error2 instanceof Error) throw error2;
-      throw new Error("Could not reach " + gateway + ". Check the gateway URL and Tampermonkey permission.");
+      const said = managerReason(error2);
+      if (onDelta) throw new StreamUnsupported("This userscript manager refused a streamed request" + (said ? ": " + said : "") + ".");
+      throw new Error("Could not reach " + gateway + ". Check the gateway URL and Tampermonkey permission." + (said ? " (Tampermonkey: " + said + ")" : ""));
     } finally {
       clearTimeout(timeout);
       signal.removeEventListener("abort", abort);
@@ -1533,12 +1556,17 @@
     const token = await pairedToken(gateway);
     const ask = (stream) => request(gateway, completions, signal, { model, messages, stream: !!stream }, token, stream);
     let response;
-    try {
-      response = await ask(onDelta && canStream ? onDelta : void 0);
-    } catch (error2) {
-      if (!(error2 instanceof StreamUnsupported)) throw error2;
-      canStream = false;
-      response = await ask();
+    if (!onDelta || await currentDelivery() === "whole") response = await ask();
+    else {
+      try {
+        response = await ask(onDelta);
+      } catch (error2) {
+        if (!(error2 instanceof StreamUnsupported)) throw error2;
+        response = await ask();
+        delivery = "whole";
+        void Promise.resolve().then(() => GM.setValue(deliveryKey, "whole")).catch(() => {
+        });
+      }
     }
     const answer = response?.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) throw new Error("ChatPanel returned an empty reply. Try another model.");

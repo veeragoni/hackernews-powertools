@@ -4,23 +4,41 @@ import { defaultGateway } from './gateway-url.js';
 
 const completions = '/v1/chat/completions';
 
-// Set once a request asked for a stream and the userscript manager handed back nothing to read: every later chat on
-// this page asks for the whole reply instead of paying for a second agent run each time.
-let canStream = true;
+// HOW THIS USERSCRIPT MANAGER DELIVERS A STREAMED REPLY. Desktop Tampermonkey hands over a ReadableStream ('stream').
+// Firefox's, Android included (measured on a Pixel, 2026-12-13), cannot pass one across its extension boundary: it gives
+// an empty object or only the reply's last fragment, and its progress reports carry byte counts, never text — so there
+// the chat asks for the whole reply ('whole'). What worked is kept per device: finding out costs one agent run, once.
+type Delivery = 'stream' | 'whole';
+const deliveryKey = 'chatpanel-delivery';
+let delivery: Delivery | undefined;
+async function currentDelivery(): Promise<Delivery> {
+  return delivery ??= await GM.getValue(deliveryKey, '') === 'whole' ? 'whole' : 'stream';
+}
 class StreamUnsupported extends Error {}
 const isStream = (body: unknown): body is ReadableStream<Uint8Array> =>
   typeof (body as { getReader?: unknown } | null)?.getReader === 'function';
 function textStream(text: string) {
   return new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode(text)); c.close(); } });
 }
-/** The whole body of a streamed request whose manager could not stream it: an SSE text, a parsed completion, or nothing. */
+/** The whole body of a streamed request whose manager could not stream it: an SSE text, a parsed completion or error, or nothing. */
 async function wholeBody(raw: GMStreamResponse): Promise<string | object | null> {
   const body = raw.response ?? null;
   if (typeof body === 'string' && body.trim()) return body;
   if (body instanceof ArrayBuffer) return new TextDecoder().decode(body);
   if (typeof Blob !== 'undefined' && body instanceof Blob) return await body.text();
-  if (body && typeof body === 'object' && !isStream(body)) return body;
+  // Only a completion or an error counts: Firefox's Tampermonkey cannot pass a ReadableStream across its extension
+  // boundary and hands over an empty object in its place.
+  if (body && typeof body === 'object' && !isStream(body) && ('choices' in body || 'error' in body)) return body;
   return typeof raw.responseText === 'string' && raw.responseText.trim() ? raw.responseText : null;
+}
+
+/** What a userscript manager put in a rejected request — Tampermonkey rejects with { error, status, statusText }. */
+function managerReason(rejected: unknown) {
+  if (typeof rejected === 'string') return rejected.slice(0, 160);
+  const r = rejected as { error?: unknown; statusText?: unknown; status?: unknown } | null;
+  const text = [r?.error, r?.statusText].find(v => typeof v === 'string' && v.trim()) as string | undefined;
+  if (text) return text.slice(0, 160) + (typeof r?.status === 'number' && r.status ? ' (HTTP ' + r.status + ')' : '');
+  try { return JSON.stringify(rejected)?.slice(0, 160) || ''; } catch { return ''; }
 }
 
 function pairingKey(gateway: string) {
@@ -78,9 +96,10 @@ async function request<T>(gateway: string, path: string, signal: AbortSignal, bo
     }
   }
   if (onDelta) headers.Accept = 'text/event-stream, application/json';
+  const data = body && JSON.stringify(body);
   const pending = onDelta
-    ? GM.xmlHttpRequest({ ...options, method: 'POST', data: JSON.stringify(body), responseType: 'stream', onloadstart: startReading })
-    : GM.xmlHttpRequest<T>({ ...options, method: body ? 'POST' : 'GET', data: body && JSON.stringify(body), responseType: 'json' });
+    ? GM.xmlHttpRequest({ ...options, method: 'POST', data: data!, responseType: 'stream', onloadstart: startReading })
+    : GM.xmlHttpRequest<T>({ ...options, method: body ? 'POST' : 'GET', data, responseType: 'json' });
   // Some userscript managers do not reject the request promise after abort().
   const abort = () => controller.abort(signal.reason);
   const stop = () => pending.abort();
@@ -95,9 +114,12 @@ async function request<T>(gateway: string, path: string, signal: AbortSignal, bo
     let response = reading ? await untilAborted(reading, controller.signal) : raw.response as T;
     if (onDelta && !reading && status >= 200 && status < 300) {
       const body = await untilAborted(wholeBody(raw as GMStreamResponse), controller.signal);
-      if (typeof body === 'string') response = await untilAborted(readCompletion(textStream(body), controller.signal, onDelta), controller.signal);
-      else if (body) response = body as T;
-      else throw new StreamUnsupported('This userscript manager returned no streamed reply.');
+      // A whole SSE body is read with the same parser; only a fragment of one (Firefox) reads as no answer at all.
+      let text = '';
+      if (typeof body === 'string') {
+        response = await untilAborted(readCompletion(textStream(body), controller.signal, t => { text += t; onDelta(t); }), controller.signal) as T;
+      } else if (body) response = body as T;
+      if (!body || (typeof body === 'string' && !text.trim())) throw new StreamUnsupported('This userscript manager returned no streamed reply.');
     }
     if (status === 401 || status === 403) throw new Error(accessError(path, response, token));
     if (status < 200 || status >= 300) throw new Error(status
@@ -107,7 +129,11 @@ async function request<T>(gateway: string, path: string, signal: AbortSignal, bo
   } catch (error) {
     if (controller.signal.aborted) throw controller.signal.reason;
     if (error instanceof Error) throw error;
-    throw new Error('Could not reach ' + gateway + '. Check the gateway URL and Tampermonkey permission.');
+    // The manager rejected the request with its own object (not an Error): say what it said.
+    const said = managerReason(error);
+    // A manager that refuses a streamed request outright may still answer the whole reply.
+    if (onDelta) throw new StreamUnsupported('This userscript manager refused a streamed request' + (said ? ': ' + said : '') + '.');
+    throw new Error('Could not reach ' + gateway + '. Check the gateway URL and Tampermonkey permission.' + (said ? ' (Tampermonkey: ' + said + ')' : ''));
   } finally {
     clearTimeout(timeout);
     signal.removeEventListener('abort', abort);
@@ -155,11 +181,15 @@ export async function chat(gateway: string, model: string, messages: Message[], 
   const ask = (stream?: (text: string) => void) =>
     request<Completion>(gateway, completions, signal, { model, messages, stream: !!stream }, token, stream);
   let response: Completion;
-  try { response = await ask(onDelta && canStream ? onDelta : undefined); }
-  catch (error) {
-    if (!(error instanceof StreamUnsupported)) throw error;
-    canStream = false;
-    response = await ask();
+  if (!onDelta || await currentDelivery() === 'whole') response = await ask();
+  else {
+    try { response = await ask(onDelta); }
+    catch (error) {
+      if (!(error instanceof StreamUnsupported)) throw error;
+      response = await ask();
+      delivery = 'whole';
+      void Promise.resolve().then(() => GM.setValue(deliveryKey, 'whole')).catch(() => {});
+    }
   }
   const answer = response?.choices?.[0]?.message?.content;
   if (typeof answer !== 'string' || !answer.trim()) throw new Error('ChatPanel returned an empty reply. Try another model.');
