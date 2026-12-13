@@ -147,21 +147,39 @@ function addThreadOverview(tools: HTMLElement, workspace: HTMLElement) {
     heading.textContent = `Shared links · ${shared.size}${scope}`;
     if (!showLinks || !links.open) return;
 
+    const expanded = new Set(Array.from(list.querySelectorAll<HTMLDetailsElement>('details[open]'), details => details.dataset.url));
     const items = document.createDocumentFragment();
-    for (const [href, { firstComment, comments }] of shared) {
+    for (const [href, { comments }] of shared) {
       const item = element('li');
-      const mentionLabel = comments.size === 1 ? 'Source comment' : `First of ${comments.size} comments`;
       const url = link(href, href);
-      const mention = link(mentionLabel, `/item?id=${firstComment}`);
+      item.append(url);
+      let mentions: HTMLElement = item;
+      if (comments.size > 1) {
+        const details = element('details');
+        details.dataset.url = href;
+        details.open = expanded.has(href);
+        details.append(element('summary', 'Mentioned in ' + comments.size + ' comments'));
+        mentions = element('ul');
+        details.append(mentions);
+        item.append(details);
+      }
+      for (const id of comments) {
+        const mention = link(comments.size === 1 ? 'Source comment' : 'Comment #' + id, '/item?id=' + id);
+        if (mentions === item) item.append(' · ', mention);
+        else {
+          const entry = element('li');
+          entry.append(mention);
+          mentions.append(entry);
+        }
+      }
       if (settings.sharedLinksNewTab) {
-        for (const anchor of [url, mention]) {
+        for (const anchor of item.querySelectorAll('a')) {
           anchor.target = '_blank';
           anchor.rel = 'noopener';
         }
       } else if (url.origin !== location.origin && window !== window.top) {
         url.target = '_top';
       }
-      item.append(url, ' · ', mention);
       items.append(item);
     }
     if (!shared.size) items.append(element('li', 'No shared links found in comments.'));

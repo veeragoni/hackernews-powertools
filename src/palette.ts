@@ -15,6 +15,12 @@ export const presets: Record<string, string[]> = {
   'High Contrast': ['#000000', '#101010', '#ffb55d', '#ffffff', '#d7d7d7', '#a8dcff', '#e4c6ff', '#ffcc8f', '#362719', '#9c9c9c'],
 };
 
+export function accentColor(value: string) {
+  if (value === 'orange') return '#ff6600';
+  if (value === 'blue') return '#79b8f6';
+  return value;
+}
+
 export function validPalette(palette: unknown): palette is Palette {
   return roles.every(key =>
     palette !== null && typeof palette === 'object' && /^#[\da-f]{6}$/i.test(String((palette as Partial<Palette>)[key] ?? '')) && typeof (palette as Partial<Palette>)[key] === 'string',
@@ -45,7 +51,7 @@ export function contrast(a: string, b: string) {
   return (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05);
 }
 
-function readableText(background: string) {
+export function readableText(background: string) {
   return contrast('#000000', background) >= contrast('#ffffff', background) ? '#000000' : '#ffffff';
 }
 

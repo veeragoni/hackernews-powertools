@@ -18,7 +18,13 @@ If you used **Hacker News Dark Mode and Discussion Tools**, disable that copy wh
 
 For a local checkout, run `python3 -m http.server 8000 --bind 127.0.0.1` in the repository directory, then open the [local raw userscript](http://127.0.0.1:8000/hackernews-powertools.user.js). See the [Tampermonkey installation guide](https://www.tampermonkey.net/faq.php?locale=en&q=Q102) for other install methods.
 
+Open **HN settings → Story layout → Story list** to set **Default stories per section** for Classic, Story inbox, and Story explorer. The default is 30. Under **Story counts by section**, enter a number to override it for a feed. For example, setting New to 75 loads up to 75 stories in each layout. **More** in Classic and **Next** in Inbox or Explorer continue after the last loaded story.
+
 ## Navigate the classic story list
+
+On wide screens, **Discussion guide** ranks threads from the loaded stories. It shows up to five by default. Select **Settings** beside the guide heading and set **Threads in the discussion guide** to choose how many appear in either ranking. **Most discussed** uses total comments. **New and active** uses average comments per hour for stories posted in the last 24 hours, with a one-hour minimum age for the calculation. Select a title to open its discussion. Hover or focus a pick to trace it to the list, or use its rank button to jump to the row. Toggle the guide under **HN settings → Story layout → Story list**.
+
+![Discussion guide connecting a ranked thread to story 24 in the Classic list](docs/screenshots/classic-discussion-guide.png)
 
 Press **J** to focus the first story. Use **J / K** or **↓ / ↑** to move between titles. **Enter** follows the focused link. With a story focused, **C** opens its HN discussion. On the front page, **P** opens the comment preview when available and **Esc** closes it.
 
@@ -26,7 +32,7 @@ Use **[ / ]** for the previous or next story page and **H** to return to the fro
 
 ## Explore a page of stories
 
-Choose **HN settings → Story layout → Story list view → Story explorer**. Search this page by title, author or domain. Combine filters for story type, comment count and source, then sort by HN rank, points or comments. Set your preferred starting order under **Explorer default sort**.
+Choose **HN settings → Story layout → Story list view → Story explorer**. Search by title, author or domain. The same filter menu appears in each section. **Ask HN**, **Show HN**, and **Job** open their HN feeds. The current list stays visible until the selected feed is ready. Each feed’s count shows how many stories it can load at your saved limit. Browser Back and Forward move between feeds. Within the open feed, counts reflect your current search, source, and comment filters. Combine filters for story type, comment count and source, then sort by HN rank, points or comments. Set your preferred starting order under **Explorer default sort**.
 
 Select a card to read its native HN discussion. **Esc** returns to your filtered results. With inbox shortcuts enabled, **/** focuses search, **↓** moves from search to the first match, and **Enter** opens it. On a phone, tap **Filters** to open the rail. The layout works with your existing color theme and shareable profile.
 
@@ -69,7 +75,7 @@ Select **Shortcuts** in the discussion header or press **?** for the key list. T
 
 Enable **Start with Hacker News tools expanded** to open Discussion tools and Shared links together. The comment timeline has its own expansion setting and starts collapsed by default.
 
-In **Hacker News tools → Shared links**, selecting a URL or its source comment opens it in a new tab so you can keep reading. Change this under **HN settings → Hacker News tools → Open shared links and mentions in a new tab**.
+In **Hacker News tools → Shared links**, each URL appears once per discussion. Expand **Mentioned in … comments** to open any comment that shared it. Selecting a URL or its source comment opens it in a new tab so you can keep reading. Change this under **HN settings → Hacker News tools → Open shared links and mentions in a new tab**.
 
 ## Summarize or chat with a discussion
 
@@ -112,7 +118,7 @@ Favicons default to 16 px. As a story approaches the viewport, the script sends 
 
 ## Appearance and discussion tools
 
-HN settings also lets you choose a light, dark, or system theme, edit palettes in **Theme Studio**, adjust reading and touch controls, and highlight the original poster. Choose a section in the settings sidebar, or use the section picker on a narrow screen. The HN page behind the dialog updates as you edit. Select **View page** to see the whole preview, then **Back to settings** to continue editing. **Save changes** keeps your edits. Cancel, Escape, or a click outside the dialog restores the previous settings. On a discussion page, **Hacker News tools** starts collapsed. Expand **Hacker News tools** to see participant counts, shared links, commenter and thread rankings, or a timeline.
+Under **Appearance and reading**, select **Default header accent** to choose a color. An assigned Theme Studio palette uses its own **Header accent**. HN settings also lets you choose a light, dark, or system theme, edit palettes in **Theme Studio**, adjust reading and touch controls, and highlight the original poster. Choose a section in the settings sidebar, or use the section picker on a narrow screen. The HN page behind the dialog updates as you edit. Select **View page** to see the whole preview, then **Back to settings** to continue editing. **Save changes** keeps your edits. Cancel, Escape, or a click outside the dialog restores the previous settings. On a discussion page, **Hacker News tools** starts collapsed. Expand **Hacker News tools** to see participant counts, shared links, commenter and thread rankings, or a timeline.
 
 ## Develop and build
 

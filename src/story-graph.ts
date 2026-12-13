@@ -7,13 +7,17 @@ interface GraphStory {
   kind: string;
 }
 
+export function storyGroupName(story: GraphStory, relation: string) {
+  return relation === 'author' ? story.author || 'Submitter unlisted' :
+    relation === 'kind' ? story.kind : story.url.hostname.replace(/^www\./, '');
+}
+
 export function storyGraph<T extends GraphStory>(
   matches: T[], relation: string, focused: string, choose: (name: string) => void,
 ) {
   const groups = new Map<string, T[]>();
   for (const story of matches) {
-    const name = relation === 'author' ? story.author || 'Submitter unlisted' :
-      relation === 'kind' ? story.kind : story.url.hostname.replace(/^www\./, '');
+    const name = storyGroupName(story, relation);
     const group = groups.get(name);
     if (group) group.push(story);
     else groups.set(name, [story]);

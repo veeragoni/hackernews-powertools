@@ -3,12 +3,7 @@ import { settings } from './settings.js';
 import { shortcutHelp, shortcutTarget } from './shortcuts.js';
 import type { StoryListing } from './story-listing.js';
 
-export function setupClassicShortcuts({ rows, table, paging }: StoryListing, peek: ReturnType<typeof setupCommentPeek>) {
-  const stories = rows.flatMap(row => {
-    const title = row.querySelector<HTMLAnchorElement>('.titleline > a[href]');
-    return title && /^\d+$/.test(row.id) ? [{ row, title }] : [];
-  });
-  if (!stories.length) return;
+export function setupClassicShortcuts({ table, paging }: StoryListing, peek: ReturnType<typeof setupCommentPeek>, signal: AbortSignal) {
   const bindings = [
     ['J / K', 'Next / previous story'],
     ['↓ / ↑', 'Next / previous story with a title focused'],
@@ -30,6 +25,11 @@ export function setupClassicShortcuts({ rows, table, paging }: StoryListing, pee
     if (!target) return;
     const key = event.key.toLowerCase();
     if (key !== 'h' && target.closest('#hnt-comment-peek')) return;
+    const stories = [...table.querySelectorAll<HTMLTableRowElement>('tr.athing[id]')].flatMap(row => {
+      const title = row.querySelector<HTMLAnchorElement>('.titleline > a[href]');
+      return title && /^\d+$/.test(row.id) ? [{ row, title }] : [];
+    });
+    if (!stories.length) return;
     const row = target.closest('tr');
     const index = row ? stories.findIndex(story => story.row === row || story.row.nextElementSibling === row) : -1;
     const story = stories[index];
@@ -53,7 +53,8 @@ export function setupClassicShortcuts({ rows, table, paging }: StoryListing, pee
       return;
     }
     event.preventDefault();
-  });
+  }, { signal });
+  signal.addEventListener('abort', () => { trigger.remove(); help.remove(); }, { once: true });
 
   return () => {
     const enabled = settings.layout === 'classic' && settings.classicKeys;

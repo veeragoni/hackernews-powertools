@@ -11,7 +11,7 @@ interface InboxActions {
   page: (direction: PageDirection) => void;
 }
 
-export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions: InboxActions) {
+export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions: InboxActions, signal: AbortSignal) {
   const { trigger, help } = shortcutHelp('Inbox', [
     ['J / K', 'Next / previous story'],
     ['↓ / ↑', 'Next / previous story in the list'],
@@ -57,11 +57,11 @@ export function setupInboxShortcuts(host: HTMLElement, root: ShadowRoot, actions
     event.preventDefault();
   }
 
-  document.addEventListener('keydown', handle);
+  document.addEventListener('keydown', handle, { signal });
   return {
     trigger,
     discussionControls,
-    listenIn(doc: Document) { doc.addEventListener('keydown', handle); },
+    listenIn(doc: Document) { doc.addEventListener('keydown', handle, { signal }); },
     refresh() {
       trigger.hidden = !settings.inboxKeys;
       discussionControls.hidden = !settings.inboxKeys;

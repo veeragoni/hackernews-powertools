@@ -1,3 +1,4 @@
+import { countDefaults } from './explorer-sections.js';
 import { defaultGateway, gatewayURL } from './gateway-url.js';
 import { type Palette, type Palettes, validPalette, readPalettes } from './palette.js';
 
@@ -7,11 +8,15 @@ export const inboxWidthRange = { min: 20, max: 65 };
 
 export const defaults = {
   layout: 'classic',
+  explorerCount: '30',
+  ...countDefaults,
   explorerView: 'cards',
   graphRelation: 'source',
   explorerSort: 'rank',
   inboxWidth: '34',
   classicKeys: true,
+  classicGuide: true,
+  classicGuideCount: '5',
   inboxKeys: true,
   inboxDensity: 'comfortable',
   inboxCSS: '',
@@ -74,7 +79,6 @@ export const choices: Record<string, [string, string][]> = {
   explorerSort: [['rank', 'HN rank'], ['points', 'Most points'], ['comments', 'Most comments']],
   inboxDensity: [['compact', 'Compact'], ['comfortable', 'Comfortable']],
   theme: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']],
-  accent: [['orange', 'Orange'], ['blue', 'Blue']],
   faviconBackdrop: [['auto', 'Automatic contrast'], ['light', 'Light'], ['dark', 'Dark'], ['none', 'Transparent']],
   faviconSize: [['12', '12 px'], ['16', '16 px'], ['20', '20 px']],
   faviconSource: [['duckduckgo', 'DuckDuckGo (domain lookup)'], ['google', 'Google (domain lookup)']],
@@ -122,6 +126,15 @@ export function normalizeSettings(saved?: Partial<Settings> | null): Settings {
   for (const [key, fallback] of Object.entries(defaults)) {
     result[key] = fallback;
     const value = saved?.[key as SettingKey];
+    if (key === 'explorerCount' || key === 'classicGuideCount' || Object.hasOwn(countDefaults, key)) {
+      const count = Number(value);
+      if (typeof value === 'string' && Number.isSafeInteger(count) && count >= 1) result[key] = String(count);
+      continue;
+    }
+    if (key === 'accent') {
+      if (value === 'orange' || value === 'blue' || (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value))) result[key] = value;
+      continue;
+    }
     if (key === 'inboxWidth') {
       const width = Number(value);
       if (typeof value === 'string' && Number.isInteger(width) && width >= inboxWidthRange.min && width <= inboxWidthRange.max) {

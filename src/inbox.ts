@@ -1,9 +1,13 @@
+import { discussionGuide, postingTime } from './discussion-guide.js';
+import { nativeStoryList, nativeStoryRows } from './native-story-list.js';
+import { explorerSection } from './explorer-sections.js';
+import { explorerPages } from './explorer-pages.js';
 import { element, link, profileLink } from './hn.js';
 import { updateFavicon } from './favicons.js';
 import { settings } from './settings.js';
-import { storyExplorer } from './story-explorer.js';
+import { renderStoryRows, storyExplorer } from './story-explorer.js';
 import { inboxDivider } from './inbox-divider.js';
-import type { StoryListing } from './story-listing.js';
+import { type StoryListing, storyTitle } from './story-listing.js';
 import { setupInboxShortcuts } from './inbox-shortcuts.js';
 import explorerCSS from './story-explorer.css';
 import inboxCSS from './inbox.css';
@@ -16,7 +20,38 @@ function labeled<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return node;
 }
 
-export function setupInbox({ rows, table, paging }: StoryListing, updateReader: (frame: HTMLIFrameElement) => void) {
+function parseStories(rows: HTMLTableRowElement[], page: URL) {
+  return rows.flatMap(row => {
+    const entry = storyTitle(row, page);
+    if (!entry) return [];
+    const { title, url } = entry;
+    const meta = row.nextElementSibling?.querySelector('.subtext');
+    const anchor = link('', '/item?id=' + row.id);
+    anchor.className = 'story-row';
+    const source = labeled('span', 'story-source', url.hostname.replace(/^www\./, ''));
+    const counts = [...(meta?.querySelectorAll('a') || [])].find(a => /comments?$|^discuss$/i.test(a.textContent.trim()));
+    const detail = [meta?.querySelector('.score'), counts, meta?.querySelector('.age')]
+      .filter(Boolean).map(node => node!.textContent.trim()).join(' · ');
+    const headline = labeled('span', 'story-title', title.textContent.trim());
+    anchor.append(source, headline, labeled('span', 'story-meta', detail));
+    const name = title.textContent.trim();
+    const author = meta?.querySelector(profileLink)?.textContent.trim() || '';
+    // HN job rows have an age link but no vote cell or submission byline.
+    const job = page.pathname === '/jobs' || (meta?.querySelector('.age') && !author && !counts &&
+      !meta.querySelector('.score, .subline') && !row.querySelector('.votelinks'));
+    const kind = job ? 'Job' : /^Ask HN:/i.test(name) ? 'Ask HN' : /^Show HN:/i.test(name) ? 'Show HN' : 'Article';
+    const points = parseInt(meta?.querySelector('.score')?.textContent || '0', 10);
+    const comments = parseInt(counts?.textContent.replaceAll(',', '') || '0', 10) || 0;
+    const postedAt = postingTime(meta?.querySelector('.age')?.getAttribute('title') ?? null);
+    const category = labeled('small', 'story-kind', kind);
+    category.dataset.kind = kind;
+    source.append(category);
+    return [{ id: row.id, nativeRows: nativeStoryRows(row), nativeTitle: title, postedAt, anchor, headline, title: name, url, author, kind, points, comments }];
+  });
+}
+
+export function setupInbox({ rows, table, paging, section }: StoryListing, updateReader: (frame: HTMLIFrameElement) => void,
+  signal: AbortSignal, navigate: (path: string) => void, bindPreviews: (rows: HTMLTableRowElement[]) => void) {
   const host = element('section');
   host.id = 'hnt-inbox';
   const shadow = host.attachShadow({ mode: 'open' });
@@ -50,30 +85,7 @@ export function setupInbox({ rows, table, paging }: StoryListing, updateReader: 
   shadow.append(shell);
   shell.append(inbox);
 
-  const stories = rows.flatMap(row => {
-    const title = row.querySelector<HTMLAnchorElement>('.titleline > a[href]');
-    if (!title || !/^\d+$/.test(row.id)) return [];
-    const meta = row.nextElementSibling?.querySelector('.subtext');
-    const anchor = link('', '/item?id=' + row.id);
-    anchor.className = 'story-row';
-    const source = labeled('span', 'story-source', title.hostname.replace(/^www\./, ''));
-    const counts = [...(meta?.querySelectorAll('a') || [])].find(a => /comments?$|^discuss$/i.test(a.textContent.trim()));
-    const detail = [meta?.querySelector('.score'), counts, meta?.querySelector('.age')]
-      .filter(Boolean).map(node => node!.textContent.trim()).join(' · ');
-    const headline = labeled('span', 'story-title', title.textContent.trim());
-    anchor.append(source, headline, labeled('span', 'story-meta', detail));
-    storyRows.append(anchor);
-    const name = title.textContent.trim();
-    const author = meta?.querySelector(profileLink)?.textContent.trim() || '';
-    const kind = /^Ask HN:/i.test(name) ? 'Ask HN' : /^Show HN:/i.test(name) ? 'Show HN' :
-      location.pathname === '/jobs' || (!author && !meta?.querySelector('.score')) ? 'Job' : 'Article';
-    const points = parseInt(meta?.querySelector('.score')?.textContent || '0', 10);
-    const comments = parseInt(counts?.textContent.replaceAll(',', '') || '0', 10) || 0;
-    const category = labeled('small', 'story-kind', kind);
-    category.dataset.kind = kind;
-    source.append(category);
-    return [{ anchor, headline, title: name, url: new URL(title.href), author, kind, points, comments }];
-  });
+  const stories = parseStories(rows, new URL(location.href));
   if (!stories.length) return;
   const title = element('h2', 'Story inbox');
   const total = element('span');
@@ -84,17 +96,57 @@ export function setupInbox({ rows, table, paging }: StoryListing, updateReader: 
   const narrow = matchMedia('(max-width: 860px)');
   let active: HTMLAnchorElement | undefined;
   let frame: HTMLIFrameElement | undefined;
+  let batch = stories;
+  const renderNative = nativeStoryList(stories);
+  const refreshGuide = discussionGuide(table, signal);
   let visible = stories;
+  let opening = '';
+  function updateTotal() {
+    total.textContent = opening || visible.length + ' of ' + batch.length + ' stories';
+  }
   const empty = labeled('p', 'empty-results', 'No stories match these filters.');
   const explorer = storyExplorer(stories, storyRows, matches => {
     visible = matches;
     if (!matches.length) storyRows.append(empty);
-    total.textContent = matches.length + ' of ' + stories.length + ' stories';
+    updateTotal();
     if (active && !matches.some(story => story.anchor === active)) {
       inbox.classList.remove('reading');
       inbox.classList.add('list-only');
     }
+  }, signal, navigate);
+  const loadStatus = element('span');
+  loadStatus.setAttribute('role', 'status');
+  const retry = element('button', 'Retry');
+  retry.type = 'button';
+  retry.hidden = true;
+  paging.pager.append(loadStatus, retry);
+  function renderBatch() {
+    if (settings.layout === 'classic') return;
+    if (settings.layout === 'explorer') {
+      const focused = shadow.activeElement;
+      explorer.setStories(batch);
+      if (focused instanceof HTMLAnchorElement && storyRows.contains(focused)) focused.focus({ preventScroll: true });
+    } else {
+      visible = batch;
+      storyRows.classList.remove('story-graph');
+      renderStoryRows(storyRows, batch);
+      total.textContent = batch.length + ' stories';
+    }
+    for (const story of batch) updateFavicon(story.headline, story.url);
+  }
+  const loadStories = explorerPages(stories, paging.nativeNext, parseStories, (loaded, next, state) => {
+    batch = loaded;
+    renderNative(batch);
+    refreshGuide(batch);
+    bindPreviews(batch.map(story => story.nativeRows[0]));
+    for (const story of batch) updateFavicon(story.nativeTitle, story.url);
+    renderBatch();
+    paging.setNext(next);
+    loadStatus.textContent = state === 'failed' ? 'Could not load more stories.' : state === 'loading' ? 'Loading more stories…' : '';
+    retry.hidden = state !== 'failed';
   });
+  const desiredCount = () => Number(settings[section.key] || settings.explorerCount);
+  retry.addEventListener('click', () => loadStories(desiredCount(), true));
   explorer.search.addEventListener('keydown', event => {
     if (settings.inboxKeys && event.key === 'ArrowDown' && visible.length && !event.isComposing) {
       event.preventDefault();
@@ -133,7 +185,7 @@ export function setupInbox({ rows, table, paging }: StoryListing, updateReader: 
       explorer.search.focus();
     },
     page: paging.go,
-  });
+  }, signal);
   heading.insertBefore(shortcuts.trigger, heading.lastChild);
   toolbar.insertBefore(shortcuts.discussionControls, standalone);
 
@@ -180,21 +232,23 @@ export function setupInbox({ rows, table, paging }: StoryListing, updateReader: 
     if (focusReader) next.focus();
   }
 
-  for (const story of stories) {
-    story.anchor.addEventListener('click', event => {
-      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      select(story);
-      if (narrow.matches) back.focus();
-    });
-  }
+  storyRows.addEventListener('click', event => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = event.target instanceof Element ? event.target.closest('a.story-row') : null;
+    const story = anchor && visible.find(candidate => candidate.anchor === anchor);
+    if (!story) return;
+    event.preventDefault();
+    select(story);
+    if (narrow.matches) back.focus();
+  });
   back.addEventListener('click', returnToList);
   narrow.addEventListener('change', () => {
-    if (host.isConnected && settings.layout === 'inbox' && !narrow.matches && !frame) select(stories[0]);
-  });
+    if (host.isConnected && settings.layout === 'inbox' && !narrow.matches && !frame && batch.length) select(batch[0]);
+  }, { signal });
+  signal.addEventListener('abort', () => { loadStories(0); host.remove(); }, { once: true });
 
   let previousLayout = '';
-  return (preview = false) => {
+  function refresh(preview = false) {
     const isExplorer = settings.layout === 'explorer';
     const changed = previousLayout !== settings.layout;
     previousLayout = settings.layout;
@@ -203,6 +257,16 @@ export function setupInbox({ rows, table, paging }: StoryListing, updateReader: 
     document.documentElement.classList.toggle('hnt-inbox-page', enabled);
     table.classList.toggle('hnt-original-list', enabled);
     host.hidden = !enabled;
+    if (changed) {
+      if (!isExplorer) explorer.refreshFeedCounts();
+      (enabled ? paging.pager : paging.nativeMore.parentElement!).append(loadStatus, retry);
+    }
+    const previousBatch = batch;
+    loadStories(desiredCount());
+    if (previousBatch === batch) {
+      refreshGuide(batch);
+      if (changed) renderBatch();
+    }
     if (!enabled) {
       // Detaching a live iframe would discard its discussion and any unsent chat on Cancel.
       if (preview) return;
@@ -217,7 +281,7 @@ export function setupInbox({ rows, table, paging }: StoryListing, updateReader: 
     }
     shell.classList.toggle('explorer', isExplorer);
     explorer.rail.hidden = explorer.toolbar.hidden = !isExplorer;
-    title.textContent = isExplorer ? 'Stories' : 'Story inbox';
+    title.textContent = isExplorer ? (section.path === '/ask' ? 'Ask HN' : section.path === '/show' ? 'Show HN' : section.path === '/jobs' ? 'Jobs' : 'Stories') : 'Story inbox';
     list.setAttribute('aria-label', isExplorer ? 'Story explorer' : 'Story inbox');
     if (isExplorer) {
       if (changed) {
@@ -227,18 +291,21 @@ export function setupInbox({ rows, table, paging }: StoryListing, updateReader: 
       explorer.refresh();
     } else {
       if (changed) {
-        storyRows.classList.remove('story-graph');
-        visible = stories;
-        storyRows.replaceChildren(...stories.map(story => story.anchor));
         inbox.classList.remove('list-only');
         if (frame && !narrow.matches) inbox.classList.add('reading');
       }
-      total.textContent = stories.length + ' stories';
+      total.textContent = batch.length + ' stories';
     }
     custom.replaceSync(settings.inboxCSS);
     splitter.refresh();
     host.style.setProperty('--row-padding', settings.inboxDensity === 'compact' ? '7px' : '13px');
-    for (const story of stories) updateFavicon(story.headline, story.url);
-    if (!isExplorer && !narrow.matches && !frame) select(stories.find(story => active === story.anchor) || stories[0]);
-  };
+    for (const story of batch) updateFavicon(story.headline, story.url);
+    if (!isExplorer && !narrow.matches && !frame && batch.length) select(batch.find(story => active === story.anchor) || batch[0]);
+  }
+  function pending(url?: URL) {
+    opening = url ? 'Opening ' + (explorerSection(url.pathname)?.label || 'feed') + '…' : '';
+    updateTotal();
+    explorer.pending(url);
+  }
+  return { refresh, pending };
 }

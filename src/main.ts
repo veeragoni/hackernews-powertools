@@ -1,3 +1,5 @@
+import { setupFeedNavigation } from './feed-navigation.js';
+import { explorerSection } from './explorer-sections.js';
 import { applyAppearance } from './appearance.js';
 import { setupSettings } from './settings-dialog.js';
 import { renderDiscussion } from './discussion.js';
@@ -9,7 +11,8 @@ import { setupInbox } from './inbox.js';
 import { setupCommentPeek } from './hover-reader.js';
 import { type Settings, settings, setSettings, readSettings, normalizeSettings, storageKey } from './settings.js';
 
-let refreshInbox: ReturnType<typeof setupInbox>;
+let inbox: ReturnType<typeof setupInbox>;
+let feedNavigation: ReturnType<typeof setupFeedNavigation> | undefined;
 let refreshDiscussionShortcuts: ReturnType<typeof setupDiscussionShortcuts>;
 let refreshClassic: ReturnType<typeof setupClassicShortcuts> | undefined;
 let peek: ReturnType<typeof setupCommentPeek>;
@@ -26,9 +29,11 @@ function refreshPage(preview = false) {
   if (changed('commentPeek', 'layout')) peek?.refresh();
   if (changed('classicKeys', 'layout')) refreshClassic?.();
   const icons = changed('favicons', 'faviconSize', 'faviconSource', 'faviconBackdrop', 'faviconFallback');
-  if (icons || (endingPreview && settings.layout === 'classic') ||
-      changed('layout', 'explorerView', 'explorerSort', 'graphRelation', 'inboxKeys', 'inboxWidth', 'inboxDensity', 'inboxCSS')) {
-    refreshInbox?.(preview);
+  const countKey = explorerSection(location.pathname)?.key;
+  if ((countKey && changed('explorerCount', countKey, 'explorerAskCount', 'explorerShowCount', 'explorerJobsCount')) || icons || (endingPreview && settings.layout === 'classic') ||
+      changed('layout', 'classicGuide', 'classicGuideCount', 'explorerView', 'explorerSort', 'graphRelation', 'inboxKeys', 'inboxWidth', 'inboxDensity', 'inboxCSS')) {
+    if (settings.layout !== 'explorer') feedNavigation?.cancel();
+    inbox?.refresh(preview);
   }
   if (changed('layout', 'classicKeys', 'inboxKeys')) refreshDiscussionShortcuts?.();
   if (icons) renderFavicons();
@@ -53,11 +58,26 @@ function setupPage() {
   }
   const syncSettings = setupSettings(refreshPage);
   refreshDiscussionShortcuts = setupDiscussionShortcuts();
-  peek = setupCommentPeek();
+  let lifetime = new AbortController();
+  function mountListing(listing: NonNullable<ReturnType<typeof storyListing>>) {
+    const { signal } = lifetime;
+    peek = setupCommentPeek(signal);
+    inbox = setupInbox(listing, updateReader, signal, path => void feedNavigation?.navigate(path), rows => peek?.bindRows(rows));
+    refreshClassic = setupClassicShortcuts(listing, peek, signal);
+  }
   const listing = storyListing();
   if (listing) {
-    refreshInbox = setupInbox(listing, updateReader);
-    refreshClassic = setupClassicShortcuts(listing, peek);
+    feedNavigation = setupFeedNavigation(() => {
+      lifetime.abort();
+      lifetime = new AbortController();
+      mountListing(storyListing()!);
+      lastRender = undefined;
+      refreshPage(previewActive);
+      window.scrollTo(0, 0);
+    }, url => inbox?.pending(url));
+    mountListing(listing);
+  } else {
+    peek = setupCommentPeek(lifetime.signal);
   }
   refreshPage();
 

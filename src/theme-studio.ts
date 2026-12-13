@@ -97,7 +97,7 @@ export function themeStudio(container: HTMLElement, theme: { value: string }, ac
     const custom = palettes[slot.value === 'dark' ? 'dark' : 'light'];
     if (custom) return custom;
     const base = presetPalette(slot.value === 'light' ? 'Classic HN' : 'Warm Dark');
-    if (accent.value === 'blue') base.header = '#79b8f6';
+    base.header = accent.value;
     return base;
   }
 
@@ -143,7 +143,7 @@ export function themeStudio(container: HTMLElement, theme: { value: string }, ac
   }
 
   slot.addEventListener('change', showSlot);
-  accent.addEventListener('change', () => {
+  accent.addEventListener('input', () => {
     if (!palettes[slot.value === 'dark' ? 'dark' : 'light']) showPalette();
   });
   selector.addEventListener('change', () => {

@@ -1,13 +1,14 @@
 import { element } from './hn.js';
-import { systemTheme, setPalette } from './palette.js';
+import { accentColor, readableText, systemTheme, setPalette } from './palette.js';
 import { settings } from './settings.js';
 import css from './base.css';
+import guideCSS from './discussion-guide.css';
 import shortcutHelpCSS from './shortcut-help.css';
 import faviconCSS from './favicon.css';
 
 const style = element('style');
 style.id = 'hn-tools-v17-style';
-style.textContent = css + faviconCSS + shortcutHelpCSS;
+style.textContent = css + guideCSS + faviconCSS + shortcutHelpCSS;
 
 export function applyAppearance() {
   const root = document.documentElement;
@@ -18,7 +19,11 @@ export function applyAppearance() {
   root.classList.toggle('hnt-dark', dark);
   root.classList.toggle('hnt-custom', Boolean(palette));
   setPalette(root, palette);
-  root.classList.toggle('hnt-blue', settings.accent === 'blue');
+  if (!palette) {
+    const color = accentColor(settings.accent);
+    root.style.setProperty('--hnt-palette-header', color);
+    root.style.setProperty('--hnt-palette-header-text', readableText(color));
+  }
   root.classList.toggle('hnt-focus', settings.focus);
   root.classList.toggle('hnt-touch', settings.touch);
   root.classList.toggle('hnt-mute-green', settings.muteGreenNames);

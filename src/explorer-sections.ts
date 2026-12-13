@@ -1,0 +1,23 @@
+export const explorerSections = [
+  { path: '/news', label: 'Top (front page)', key: 'explorerTopCount' },
+  { path: '/newest', label: 'New', key: 'explorerNewCount' },
+  { path: '/front', label: 'Past', key: 'explorerPastCount' },
+  { path: '/ask', label: 'Ask', key: 'explorerAskCount' },
+  { path: '/show', label: 'Show', key: 'explorerShowCount' },
+  { path: '/jobs', label: 'Jobs', key: 'explorerJobsCount' },
+  { path: '/best', label: 'Best', key: 'explorerBestCount' },
+  { path: '/shownew', label: 'Show new', key: 'explorerShowNewCount' },
+] as const;
+
+export function explorerSection(path: string) {
+  return explorerSections.find(section => section.path === (path === '/' ? '/news' : path));
+}
+
+export const countDefaults = Object.fromEntries(explorerSections.map(({ key }) => [key, ''])) as
+  Record<typeof explorerSections[number]['key'], string>;
+
+export const storyTypeFeeds = new Map<string, typeof explorerSections[number]>([
+  ['Ask HN', explorerSection('/ask')!],
+  ['Show HN', explorerSection('/show')!],
+  ['Job', explorerSection('/jobs')!],
+]);

@@ -1,3 +1,5 @@
+import { accentColor } from './palette.js';
+import { explorerSections } from './explorer-sections.js';
 import { element, link } from './hn.js';
 import { type SettingKey, type Settings, normalizeSettings, inboxWidthRange, choices, defaults, settings, setSettings, storageKey } from './settings.js';
 import { setupProfiles } from './profiles.js';
@@ -115,7 +117,12 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
 
   const appearance = section('Appearance and reading');
   addField(appearance, 'theme', 'Theme', choices.theme);
-  addField(appearance, 'accent', 'Default header accent', choices.accent);
+  const accent = element('input');
+  accent.type = 'color';
+  const accentLabel = element('label', 'Default header accent');
+  accentLabel.append(accent);
+  appearance.append(accentLabel);
+  fields.set('accent', accent);
   addField(appearance, 'focus', 'Focus Reading');
   addField(appearance, 'touch', 'Larger vote and collapse targets on touch screens');
 
@@ -123,10 +130,29 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
   const listOptions = group(layout, 'Story list');
   addField(listOptions, 'layout', 'Story list view', choices.layout);
   addField(listOptions, 'classicKeys', 'Enable classic keyboard shortcuts');
+  addField(listOptions, 'classicGuide', 'Show discussion guide in wide Classic view');
+  storyCount(listOptions, 'classicGuideCount', 'Threads in the discussion guide', true);
   const explorerOptions = group(layout, 'Story explorer');
   addField(explorerOptions, 'explorerView', 'Explorer default view', choices.explorerView);
   addField(explorerOptions, 'graphRelation', 'Default graph grouping', choices.graphRelation);
   addField(explorerOptions, 'explorerSort', 'Explorer default sort', choices.explorerSort);
+  function storyCount(parent: HTMLElement, key: SettingKey, label: string, required: boolean) {
+    const input = element('input');
+    input.type = 'number';
+    input.min = '1';
+    input.max = String(Number.MAX_SAFE_INTEGER);
+    input.required = required;
+    if (!required) input.placeholder = 'Use default';
+    const row = element('label', label);
+    row.append(input);
+    parent.append(row);
+    fields.set(key, input);
+  }
+  storyCount(listOptions, 'explorerCount', 'Default stories per section', true);
+  const overrides = element('details');
+  overrides.append(element('summary', 'Story counts by section'));
+  for (const { key, label } of explorerSections) storyCount(overrides, key, label, false);
+  listOptions.append(overrides);
   const inboxOptions = group(layout, 'Story inbox');
   const width = element('input');
   width.type = 'number';
@@ -255,7 +281,7 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
     chatPanel.fill(values.chatPanelGateway, values.chatPanelModel);
     for (const [key, control] of fields) {
       if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = Boolean(values[key]);
-      else control.value = String(values[key]);
+      else control.value = key === 'accent' ? accentColor(values.accent) : String(values[key]);
     }
     status.hidden = true;
     updateDisabledFields();
@@ -267,6 +293,10 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
     for (const [key, control] of fields) {
       if (preview && !control.validity.valid) {
         draft[key] = settings[key];
+        continue;
+      }
+      if (key === 'accent' && control.value === accentColor(settings.accent).toLowerCase()) {
+        draft[key] = settings.accent;
         continue;
       }
       draft[key] = control instanceof HTMLInputElement && control.type === 'checkbox' ? control.checked : control.value;
@@ -292,7 +322,7 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
     saveSettings(values, key);
   });
 
-  opener.addEventListener('click', () => {
+  function openSettings() {
     if (dialog.open) return;
     // close events are queued; finish any prior dismissal before a synchronous reopen.
     if (baseline) apply(baseline);
@@ -303,12 +333,20 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
     dialog.showModal();
     if (picker.getClientRects().length) picker.focus();
     else navigation.querySelector<HTMLButtonElement>('[aria-current]')?.focus();
+  }
+  opener.addEventListener('click', openSettings);
+  document.addEventListener('hnt-open-guide-settings', () => {
+    openSettings();
+    selectSection(layout.id);
+    fields.get('classicGuideCount')!.focus();
   });
 
   form.addEventListener('invalid', event => {
     if (event.target !== form.querySelector('input:invalid, select:invalid, textarea:invalid')) return;
     const section = (event.target as HTMLElement).closest('section');
     if (section?.hidden) selectSection(section.id);
+    const details = (event.target as HTMLElement).closest('details');
+    if (details) details.open = true;
   }, true);
   form.addEventListener('input', previewChanges);
   form.addEventListener('change', () => { updateDisabledFields(); previewChanges(); });

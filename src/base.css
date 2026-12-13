@@ -47,10 +47,6 @@
   border: 1px solid var(--hnt-border);
 }
 
-.hnt-blue #hnmain td[bgcolor="#ff6600" i] { background: #79b8f6 !important; }
-:is(.hnt-dark, .hnt-blue) #hnmain .pagetop,
-:is(.hnt-dark, .hnt-blue) #hnmain .pagetop a { color: #181818 !important; }
-
 :is(#hnmain, #hnt-settings) :is(a, button, input, textarea, select, summary):focus-visible {
   outline: 2px solid var(--hnt-focus);
   outline-offset: 2px;
@@ -208,6 +204,7 @@
   padding: 5px 0;
 }
 #hnt-settings label:has(> select) { flex-direction: column; align-items: stretch; gap: 3px; }
+#hnt-settings input[type="number"] { width: 9ch; }
 #hnt-settings label > select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
 #hnt-settings .hnt-settings-pages > section > label:has(> select) { max-width: 440px; }
 #hnt-settings :is(button, select) {
@@ -451,10 +448,10 @@
 .hnt-custom #hnmain a:link { color: var(--hnt-palette-link); }
 .hnt-custom #hnmain .titleline > a:link { color: var(--hnt-text); }
 .hnt-custom #hnmain a:visited { color: var(--hnt-palette-visited); }
-.hnt-custom #hnmain td[bgcolor="#ff6600" i] { background: var(--hnt-palette-header) !important; }
-.hnt-custom #hnmain .pagetop,
-.hnt-custom #hnmain .pagetop a { color: var(--hnt-palette-header-text) !important; }
-.hnt-custom #hnmain .pagetop :is(a, button):focus-visible {
+:root #hnmain td[bgcolor="#ff6600" i] { background: var(--hnt-palette-header) !important; }
+:root #hnmain .pagetop,
+:root #hnmain .pagetop a { color: var(--hnt-palette-header-text) !important; }
+:root #hnmain .pagetop :is(a, button):focus-visible {
   outline-color: var(--hnt-palette-header-text);
 }
 .hnt-custom #hnmain .hn-op-badge {

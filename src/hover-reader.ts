@@ -50,7 +50,7 @@ function readerComment(comment: PeekComment) {
   return details;
 }
 
-export function setupCommentPeek() {
+export function setupCommentPeek(signal: AbortSignal) {
   if (!['/', '/news'].includes(location.pathname)) return;
   const panel = element('section');
   panel.id = 'hnt-comment-peek';
@@ -247,33 +247,37 @@ export function setupCommentPeek() {
     await appendPage();
   }
 
-  for (const row of document.querySelectorAll('#hnmain tr.athing[id]')) {
-    const anchor = [...(row.nextElementSibling?.querySelectorAll<HTMLAnchorElement>('.subtext a[href]') || [])]
-      .find(a => /^(?:[\d,]+\s+comments?|discuss)$/i.test(a.textContent.trim()) &&
-        a.origin === location.origin && a.pathname === '/item' &&
-        new URL(a.href).searchParams.get('id') === row.id);
-    if (!anchor) continue;
-    const storyTitle = row.querySelector('.titleline > a')?.textContent || 'Comments';
-    anchors.set(row.id, anchor);
-    const enter = () => {
-      if (!settings.commentPeek || settings.layout !== 'classic') return;
-      clearTimeout(closeTimer);
-      if (active === anchor) return;
-      close();
-      active = anchor;
-      openTimer = setTimeout(() => show(anchor, storyTitle), Number(settings.peekDelay));
-    };
-    anchor.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') enter(); });
-    anchor.addEventListener('pointerleave', leave);
-    anchor.addEventListener('focus', () => { if (anchor.matches(':focus-visible')) enter(); });
-    anchor.addEventListener('blur', event => { if (!panel.contains(event.relatedTarget as Node | null)) leave(); });
-    anchor.addEventListener('keydown', event => {
-      if (event.key === 'ArrowDown' && active === anchor && !panel.hidden) {
-        event.preventDefault();
-        fullThread.focus({ preventScroll: true });
-      }
-    });
+  function bindRows(rows: Iterable<Element>) {
+    for (const row of rows) {
+      const anchor = [...(row.nextElementSibling?.querySelectorAll<HTMLAnchorElement>('.subtext a[href]') || [])]
+        .find(a => /^(?:[\d,]+\s+comments?|discuss)$/i.test(a.textContent.trim()) &&
+          a.origin === location.origin && a.pathname === '/item' &&
+          new URL(a.href).searchParams.get('id') === row.id);
+      if (!anchor || anchors.get(row.id) === anchor) continue;
+      updateAnchor(anchor);
+      const storyTitle = row.querySelector('.titleline > a')?.textContent || 'Comments';
+      anchors.set(row.id, anchor);
+      const enter = () => {
+        if (!settings.commentPeek || settings.layout !== 'classic') return;
+        clearTimeout(closeTimer);
+        if (active === anchor) return;
+        close();
+        active = anchor;
+        openTimer = setTimeout(() => show(anchor, storyTitle), Number(settings.peekDelay));
+      };
+      anchor.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') enter(); });
+      anchor.addEventListener('pointerleave', leave);
+      anchor.addEventListener('focus', () => { if (anchor.matches(':focus-visible')) enter(); });
+      anchor.addEventListener('blur', event => { if (!panel.contains(event.relatedTarget as Node | null)) leave(); });
+      anchor.addEventListener('keydown', event => {
+        if (event.key === 'ArrowDown' && active === anchor && !panel.hidden) {
+          event.preventDefault();
+          fullThread.focus({ preventScroll: true });
+        }
+      });
+    }
   }
+  bindRows(document.querySelectorAll('#hnmain tr.athing[id]'));
   panel.addEventListener('pointerenter', () => clearTimeout(closeTimer));
   panel.addEventListener('pointerleave', leave);
   panel.addEventListener('focusin', () => clearTimeout(closeTimer));
@@ -281,22 +285,24 @@ export function setupCommentPeek() {
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !active) return;
     dismissReader();
-  });
+  }, { signal });
   document.addEventListener('pointerdown', event => {
     if (!panel.contains(event.target as Node) && !active?.contains(event.target as Node)) close();
-  });
-  window.addEventListener('resize', () => { if (active && !panel.hidden) position(active); });
+  }, { signal });
+  window.addEventListener('resize', () => { if (active && !panel.hidden) position(active); }, { signal });
+  signal.addEventListener('abort', () => { close(); panel.remove(); }, { once: true });
+  function updateAnchor(anchor: HTMLAnchorElement) {
+    if (settings.commentPeek) {
+      anchor.setAttribute('aria-haspopup', 'dialog');
+      anchor.setAttribute('aria-controls', panel.id);
+      anchor.setAttribute('aria-expanded', 'false');
+    } else {
+      for (const attr of ['aria-haspopup', 'aria-controls', 'aria-expanded']) anchor.removeAttribute(attr);
+    }
+  }
   function refresh() {
     close();
-    for (const anchor of anchors.values()) {
-      if (settings.commentPeek) {
-        anchor.setAttribute('aria-haspopup', 'dialog');
-        anchor.setAttribute('aria-controls', panel.id);
-        anchor.setAttribute('aria-expanded', 'false');
-      } else {
-        for (const attr of ['aria-haspopup', 'aria-controls', 'aria-expanded']) anchor.removeAttribute(attr);
-      }
-    }
+    for (const anchor of anchors.values()) updateAnchor(anchor);
   }
 
   function preview(id: string, storyTitle: string) {
@@ -308,5 +314,5 @@ export function setupCommentPeek() {
     fullThread.focus({ preventScroll: true });
   }
 
-  return { refresh, preview, close };
+  return { refresh, preview, close, bindRows };
 }

@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.29.0
+// @version      1.32.1
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -28,33 +28,62 @@
       __defProp(target, name, { get: all[name], enumerable: true });
   };
 
-  // src/hn.ts
-  var profileLink = 'a[href^="user?id="], a[href^="/user?id="]';
-  function element(tag, text2) {
-    const node = document.createElement(tag);
-    if (text2 !== void 0) node.textContent = text2;
-    return node;
-  }
-  function link(text2, href) {
-    const anchor = element("a", text2);
-    anchor.href = href;
-    return anchor;
-  }
-  function copyCommentBody(body) {
-    const copy = body.cloneNode(true);
-    copy.removeAttribute("id");
-    for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
-    return copy;
-  }
-  function nextCommentPage(page, currentURL) {
-    for (const anchor of page.querySelectorAll("a.morelink[href]")) {
-      const next = new URL(anchor.getAttribute("href"), currentURL);
-      if (next.origin === currentURL.origin && next.pathname === "/item" && next.searchParams.get("id") === currentURL.searchParams.get("id") && /^\d+$/.test(next.searchParams.get("p") || "")) {
-        next.hash = "";
-        return next;
-      }
+  // src/feed-document.ts
+  var recent = /* @__PURE__ */ new Map();
+  async function feedDocument(href, signal) {
+    signal.throwIfAborted();
+    const cached = recent.get(href);
+    let html;
+    if (cached && Date.now() - cached.time < 3e4) {
+      html = cached.html;
+    } else {
+      const response = await fetch(href, { signal, mode: "same-origin", redirect: "error" });
+      if (!response.ok) throw new Error("Could not load the HN feed");
+      html = await response.text();
+      signal.throwIfAborted();
+      recent.delete(href);
+      recent.set(href, { html, time: Date.now() });
+      if (recent.size > 24) recent.delete(recent.keys().next().value);
     }
-    return null;
+    return new DOMParser().parseFromString(html, "text/html");
+  }
+
+  // src/explorer-sections.ts
+  var explorerSections = [
+    { path: "/news", label: "Top (front page)", key: "explorerTopCount" },
+    { path: "/newest", label: "New", key: "explorerNewCount" },
+    { path: "/front", label: "Past", key: "explorerPastCount" },
+    { path: "/ask", label: "Ask", key: "explorerAskCount" },
+    { path: "/show", label: "Show", key: "explorerShowCount" },
+    { path: "/jobs", label: "Jobs", key: "explorerJobsCount" },
+    { path: "/best", label: "Best", key: "explorerBestCount" },
+    { path: "/shownew", label: "Show new", key: "explorerShowNewCount" }
+  ];
+  function explorerSection(path) {
+    return explorerSections.find((section) => section.path === (path === "/" ? "/news" : path));
+  }
+  var countDefaults = Object.fromEntries(explorerSections.map(({ key }) => [key, ""]));
+  var storyTypeFeeds = /* @__PURE__ */ new Map([
+    ["Ask HN", explorerSection("/ask")],
+    ["Show HN", explorerSection("/show")],
+    ["Job", explorerSection("/jobs")]
+  ]);
+
+  // src/gateway-url.ts
+  var defaultGateway = "http://127.0.0.1:4320";
+  function gatewayURL(value) {
+    const input = value.trim();
+    if (!/^https?:\/\//i.test(input) || /[?#\\\s]/.test(input)) throw new Error("Enter a gateway base URL without a query or fragment.");
+    let url;
+    try {
+      url = new URL(input);
+    } catch {
+      throw new Error("Enter a valid gateway URL.");
+    }
+    if (url.username || url.password) throw new Error("Remove credentials from the URL and use Pair browser.");
+    const loopback = url.hostname === "localhost" || url.hostname === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
+    if (url.protocol === "http:" && !loopback) throw new Error("Use HTTPS for a remote gateway, or a loopback URL for a local tunnel.");
+    return url.href.replace(/\/+$/, "");
   }
 
   // src/palette.ts
@@ -78,6 +107,11 @@
     "Midnight Blue": ["#0d1420", "#152134", "#79b8f6", "#e1ebfa", "#acbdd5", "#91ccff", "#d0b8fa", "#ffc078", "#332a24", "#667991"],
     "High Contrast": ["#000000", "#101010", "#ffb55d", "#ffffff", "#d7d7d7", "#a8dcff", "#e4c6ff", "#ffcc8f", "#362719", "#9c9c9c"]
   };
+  function accentColor(value) {
+    if (value === "orange") return "#ff6600";
+    if (value === "blue") return "#79b8f6";
+    return value;
+  }
   function validPalette(palette) {
     return roles.every(
       (key) => palette !== null && typeof palette === "object" && /^#[\da-f]{6}$/i.test(String(palette[key] ?? "")) && typeof palette[key] === "string"
@@ -148,33 +182,20 @@
     }
   }
 
-  // src/gateway-url.ts
-  var defaultGateway = "http://127.0.0.1:4320";
-  function gatewayURL(value) {
-    const input = value.trim();
-    if (!/^https?:\/\//i.test(input) || /[?#\\\s]/.test(input)) throw new Error("Enter a gateway base URL without a query or fragment.");
-    let url;
-    try {
-      url = new URL(input);
-    } catch {
-      throw new Error("Enter a valid gateway URL.");
-    }
-    if (url.username || url.password) throw new Error("Remove credentials from the URL and use Pair browser.");
-    const loopback = url.hostname === "localhost" || url.hostname === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
-    if (url.protocol === "http:" && !loopback) throw new Error("Use HTTPS for a remote gateway, or a loopback URL for a local tunnel.");
-    return url.href.replace(/\/+$/, "");
-  }
-
   // src/settings.ts
   var storageKey = "hn-tools-settings";
   var inboxWidthRange = { min: 20, max: 65 };
   var defaults = {
     layout: "classic",
+    explorerCount: "30",
+    ...countDefaults,
     explorerView: "cards",
     graphRelation: "source",
     explorerSort: "rank",
     inboxWidth: "34",
     classicKeys: true,
+    classicGuide: true,
+    classicGuideCount: "5",
     inboxKeys: true,
     inboxDensity: "comfortable",
     inboxCSS: "",
@@ -229,7 +250,6 @@
     explorerSort: [["rank", "HN rank"], ["points", "Most points"], ["comments", "Most comments"]],
     inboxDensity: [["compact", "Compact"], ["comfortable", "Comfortable"]],
     theme: [["dark", "Dark"], ["light", "Light"], ["system", "Match system"]],
-    accent: [["orange", "Orange"], ["blue", "Blue"]],
     faviconBackdrop: [["auto", "Automatic contrast"], ["light", "Light"], ["dark", "Dark"], ["none", "Transparent"]],
     faviconSize: [["12", "12 px"], ["16", "16 px"], ["20", "20 px"]],
     faviconSource: [["duckduckgo", "DuckDuckGo (domain lookup)"], ["google", "Google (domain lookup)"]],
@@ -273,6 +293,15 @@
     for (const [key, fallback] of Object.entries(defaults)) {
       result[key] = fallback;
       const value = saved?.[key];
+      if (key === "explorerCount" || key === "classicGuideCount" || Object.hasOwn(countDefaults, key)) {
+        const count = Number(value);
+        if (typeof value === "string" && Number.isSafeInteger(count) && count >= 1) result[key] = String(count);
+        continue;
+      }
+      if (key === "accent") {
+        if (value === "orange" || value === "blue" || typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) result[key] = value;
+        continue;
+      }
       if (key === "inboxWidth") {
         const width = Number(value);
         if (typeof value === "string" && Number.isInteger(width) && width >= inboxWidthRange.min && width <= inboxWidthRange.max) {
@@ -312,6 +341,230 @@
   var settings = readSettings();
   function setSettings(values) {
     settings = values;
+  }
+
+  // src/hn.ts
+  var profileLink = 'a[href^="user?id="], a[href^="/user?id="]';
+  function element(tag, text2) {
+    const node = document.createElement(tag);
+    if (text2 !== void 0) node.textContent = text2;
+    return node;
+  }
+  function link(text2, href) {
+    const anchor = element("a", text2);
+    anchor.href = href;
+    return anchor;
+  }
+  function copyCommentBody(body) {
+    const copy = body.cloneNode(true);
+    copy.removeAttribute("id");
+    for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+    return copy;
+  }
+  function nextCommentPage(page, currentURL) {
+    for (const anchor of page.querySelectorAll("a.morelink[href]")) {
+      const next = new URL(anchor.getAttribute("href"), currentURL);
+      if (next.origin === currentURL.origin && next.pathname === "/item" && next.searchParams.get("id") === currentURL.searchParams.get("id") && /^\d+$/.test(next.searchParams.get("p") || "")) {
+        next.hash = "";
+        return next;
+      }
+    }
+    return null;
+  }
+
+  // src/native-story-list.ts
+  function nativeStoryRows(row) {
+    const group = [row];
+    const meta = row.nextElementSibling;
+    if (meta instanceof HTMLTableRowElement && meta.querySelector(".subtext")) group.push(meta);
+    const spacer = group.at(-1).nextElementSibling;
+    if (spacer instanceof HTMLTableRowElement && spacer.classList.contains("spacer")) group.push(spacer);
+    return group;
+  }
+  function nativeStoryList(first) {
+    const end = document.createComment("end of story list");
+    first.at(-1).nativeRows.at(-1).after(end);
+    let current = new Set(first);
+    return (batch) => {
+      const next = new Set(batch);
+      for (const story of current) {
+        if (!next.has(story)) for (const row of story.nativeRows) row.remove();
+      }
+      for (const story of batch) {
+        if (!current.has(story)) end.before(...story.nativeRows);
+      }
+      current = next;
+    };
+  }
+  function nativeMoreLink(table2) {
+    const existing = table2.querySelector("a.morelink[href]");
+    if (existing) return existing;
+    const row = table2.insertRow();
+    row.insertCell().colSpan = 2;
+    const cell = row.insertCell();
+    cell.className = "title";
+    const more = element("a", "More");
+    more.className = "morelink";
+    cell.append(more);
+    return more;
+  }
+
+  // src/inbox-pager.ts
+  function inboxPager(table2) {
+    const current = new URL(location.href);
+    current.hash = "";
+    const number = Number(current.searchParams.get("p") || 1);
+    const next = nativeMoreLink(table2);
+    const pager = element("footer");
+    pager.className = "inbox-pager";
+    const home = link("Home", "/");
+    home.title = "Return to the Hacker News front page";
+    const destinations = { home };
+    pager.append(home);
+    const trailKey = (href) => "hn-tools-inbox-previous:" + href;
+    let previous = null;
+    try {
+      const saved = sessionStorage.getItem(trailKey(current.href));
+      if (saved) {
+        const url = new URL(saved);
+        const feed = (path) => path === "/" ? "/news" : path;
+        if (url.origin === current.origin && feed(url.pathname) === feed(current.pathname)) previous = url;
+      }
+    } catch {
+    }
+    if (!previous && Number.isSafeInteger(number) && number > 1 && !current.searchParams.has("next")) {
+      previous = new URL(current);
+      previous.searchParams.delete("hnt_start");
+      if (number === 2) previous.searchParams.delete("p");
+      else previous.searchParams.set("p", String(number - 1));
+    }
+    if (previous) {
+      destinations.previous = link("← Previous", previous.href);
+      pager.append(destinations.previous);
+    }
+    if (current.searchParams.has("p") && Number.isSafeInteger(number) && number > 0) {
+      pager.append(element("span", "Page " + number));
+    }
+    const nativeNext = next.hasAttribute("href") && next.origin === current.origin ? next.href : void 0;
+    const forward = link("Next →", "");
+    function remember(href) {
+      try {
+        sessionStorage.setItem(trailKey(href), current.href);
+      } catch {
+      }
+    }
+    next.addEventListener("click", () => remember(next.href));
+    forward.addEventListener("click", () => remember(forward.href));
+    pager.append(forward);
+    function setNext(href) {
+      forward.hidden = next.hidden = !href;
+      if (href) {
+        forward.href = next.href = href;
+        destinations.next = forward;
+      } else {
+        forward.removeAttribute("href");
+        next.removeAttribute("href");
+        delete destinations.next;
+      }
+    }
+    setNext(nativeNext);
+    return { pager, setNext, nativeNext, nativeMore: next, go(direction) {
+      destinations[direction]?.click();
+    } };
+  }
+
+  // src/story-listing.ts
+  function storyListing() {
+    const section = explorerSection(location.pathname);
+    if (window.self !== window.top || !section) return;
+    const rows = [...document.querySelectorAll("#hnmain tr.athing[id]")];
+    const table2 = rows[0]?.closest("table");
+    if (table2) return { rows, table: table2, section, paging: inboxPager(table2) };
+  }
+  function storyTitle(row, page) {
+    const title = row.querySelector(".titleline > a[href]");
+    if (!title || !/^\d+$/.test(row.id)) return;
+    try {
+      return { title, url: new URL(title.getAttribute("href"), page) };
+    } catch {
+      return;
+    }
+  }
+
+  // src/feed-navigation.ts
+  function setupFeedNavigation(remount, pending) {
+    let displayed = location.pathname + location.search;
+    let request2;
+    function cancel() {
+      if (!request2) return;
+      request2.abort();
+      request2 = void 0;
+      pending();
+    }
+    async function navigate(href, traverse = false) {
+      cancel();
+      const url = new URL(href, location.href);
+      const path = url.pathname + url.search;
+      if (path === displayed) return;
+      const controller = new AbortController();
+      request2 = controller;
+      pending(url);
+      try {
+        const doc = await feedDocument(url.href, controller.signal);
+        controller.signal.throwIfAborted();
+        const rows = doc.querySelectorAll("#hnmain tr.athing[id]");
+        const nativeTable = document.querySelector("#hnmain tr.athing[id]")?.closest("table");
+        const nextTable = rows[0]?.closest("table");
+        const currentContent = document.querySelector("#bigbox");
+        const nextContent = doc.querySelector("#bigbox");
+        if (!nativeTable || !nextTable || !Array.from(rows).some((row) => storyTitle(row, url))) throw new Error();
+        const focused = document.activeElement;
+        const restoreRadio = focused?.shadowRoot?.activeElement?.matches('input[name="kind"]');
+        const headerHref = focused instanceof HTMLAnchorElement && focused.closest(".pagetop") ? focused.href : void 0;
+        if (!traverse) history.pushState(null, "", url);
+        displayed = path;
+        if (currentContent && nextContent) currentContent.replaceWith(nextContent);
+        else nativeTable.replaceWith(nextTable);
+        const headers = document.querySelectorAll("#hnmain .pagetop");
+        doc.querySelectorAll("#hnmain .pagetop").forEach((incoming, i) => {
+          const header = headers[i];
+          if (!header) return;
+          const opener = header.querySelector("#hnt-settings-button");
+          header.replaceChildren(...incoming.childNodes);
+          if (opener) header.append(opener);
+        });
+        document.title = doc.title;
+        request2 = void 0;
+        remount();
+        if (restoreRadio) {
+          document.getElementById("hnt-inbox")?.shadowRoot?.querySelector('input[name="kind"]:checked')?.focus({ preventScroll: true });
+        } else if (headerHref) {
+          Array.from(document.querySelectorAll(".pagetop a[href]")).find((a) => a.href === headerHref)?.focus({ preventScroll: true });
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        request2 = void 0;
+        if (traverse) location.reload();
+        else location.assign(url.href);
+      }
+    }
+    document.addEventListener("click", (event) => {
+      if (settings.layout !== "explorer" || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const anchor = event.target instanceof Element ? event.target.closest("#hnmain .pagetop a[href]") : null;
+      if (!anchor || anchor.target || anchor.hasAttribute("download") || anchor.origin !== location.origin || !explorerSection(anchor.pathname)) return;
+      event.preventDefault();
+      void navigate(anchor.href);
+    });
+    window.addEventListener("popstate", () => {
+      if (location.pathname + location.search === displayed) {
+        cancel();
+        return;
+      }
+      if (settings.layout === "explorer" && explorerSection(location.pathname)) void navigate(location.href, true);
+      else location.reload();
+    });
+    window.addEventListener("pagehide", cancel);
+    return { navigate, cancel };
   }
 
   // src/base.css
@@ -363,10 +616,6 @@
   color: var(--hnt-text);
   border: 1px solid var(--hnt-border);
 }
-
-.hnt-blue #hnmain td[bgcolor="#ff6600" i] { background: #79b8f6 !important; }
-:is(.hnt-dark, .hnt-blue) #hnmain .pagetop,
-:is(.hnt-dark, .hnt-blue) #hnmain .pagetop a { color: #181818 !important; }
 
 :is(#hnmain, #hnt-settings) :is(a, button, input, textarea, select, summary):focus-visible {
   outline: 2px solid var(--hnt-focus);
@@ -525,6 +774,7 @@
   padding: 5px 0;
 }
 #hnt-settings label:has(> select) { flex-direction: column; align-items: stretch; gap: 3px; }
+#hnt-settings input[type="number"] { width: 9ch; }
 #hnt-settings label > select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
 #hnt-settings .hnt-settings-pages > section > label:has(> select) { max-width: 440px; }
 #hnt-settings :is(button, select) {
@@ -768,10 +1018,10 @@
 .hnt-custom #hnmain a:link { color: var(--hnt-palette-link); }
 .hnt-custom #hnmain .titleline > a:link { color: var(--hnt-text); }
 .hnt-custom #hnmain a:visited { color: var(--hnt-palette-visited); }
-.hnt-custom #hnmain td[bgcolor="#ff6600" i] { background: var(--hnt-palette-header) !important; }
-.hnt-custom #hnmain .pagetop,
-.hnt-custom #hnmain .pagetop a { color: var(--hnt-palette-header-text) !important; }
-.hnt-custom #hnmain .pagetop :is(a, button):focus-visible {
+:root #hnmain td[bgcolor="#ff6600" i] { background: var(--hnt-palette-header) !important; }
+:root #hnmain .pagetop,
+:root #hnmain .pagetop a { color: var(--hnt-palette-header-text) !important; }
+:root #hnmain .pagetop :is(a, button):focus-visible {
   outline-color: var(--hnt-palette-header-text);
 }
 .hnt-custom #hnmain .hn-op-badge {
@@ -874,6 +1124,9 @@
 }
 `;
 
+  // src/discussion-guide.css
+  var discussion_guide_default = ".hnt-guide-layout {\n  display: grid; position: relative; grid-template-columns: minmax(0, 1fr) clamp(280px, 27%, 470px);\n  column-gap: 28px; align-items: start; width: 100%;\n}\n.hnt-guide-layout > table { min-width: 0; max-width: 100%; }\n.hnt-guide-layout .titleline { overflow-wrap: anywhere; }\n.hnt-guide {\n  position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box;\n  margin: 2px 0 0; padding: 6px 18px 8px 20px; border-left: 1px solid var(--hnt-border);\n  color: var(--hnt-text); text-align: left; font: 14px/1.45 system-ui, sans-serif;\n}\n.hnt-guide-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }\n#hnmain .hnt-guide-heading > button { border: 0; padding: 2px 0; font-size: 12px; text-decoration: underline; color: var(--hnt-focus); }\n.hnt-guide h2 { margin: 0; font: 650 21px/1.25 system-ui, sans-serif; color: var(--hnt-text); }\n.hnt-guide p { margin: 5px 0 12px; color: var(--hnt-muted); font: 12px/1.5 system-ui, sans-serif; }\n.hnt-guide-modes { display: flex; gap: 14px; border-bottom: 1px solid var(--hnt-border); }\n#hnmain .hnt-guide button { background: transparent; color: var(--hnt-muted); cursor: pointer; font: inherit; }\n#hnmain .hnt-guide-modes button { border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 6px 0; font-size: 13px; }\n#hnmain .hnt-guide-modes [aria-pressed=true] { border-bottom-color: var(--hnt-focus); color: var(--hnt-text); font-weight: 650; }\n.hnt-guide .hnt-guide-method { margin: 9px 0 4px; }\n.hnt-guide ol { list-style: none; margin: 0; padding: 0; }\n.hnt-guide li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 6px 8px; padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--hnt-border) 52%, transparent); }\n#hnmain .hnt-guide li > a { color: var(--hnt-text); font: 600 14px/1.4 system-ui, sans-serif; text-decoration: none; overflow-wrap: anywhere; }\n#hnmain .hnt-guide li > a:visited { color: var(--hnt-palette-visited, var(--hnt-muted)); }\n#hnmain .hnt-guide li > a:hover { text-decoration: underline; }\n#hnmain .hnt-guide .hnt-guide-locate { border: 0; border-radius: 0; padding: 2px; color: var(--hnt-focus); font-size: 12px; white-space: nowrap; }\n.hnt-guide-metric { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: var(--hnt-muted); font: 12px/1.35 system-ui, sans-serif; font-variant-numeric: tabular-nums; }\n.hnt-guide-track { width: 28%; height: 4px; background: color-mix(in srgb, var(--hnt-muted) 15%, transparent); }\n.hnt-guide-track > span { display: block; height: 100%; background: var(--hnt-focus); }\n.hnt-guide .hnt-guide-note { margin: 10px 0 0; }\n.hnt-guide-connector { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; color: var(--hnt-focus); overflow: hidden; }\n.hnt-guide-connector path { fill: none; stroke: currentColor; stroke-width: 1; opacity: .65; }\n.hnt-guide-connector circle { fill: currentColor; }\n.hnt-guide-target, .hnt-guide-target + tr { background: color-mix(in srgb, var(--hnt-focus) 10%, transparent); }\n";
+
   // src/shortcut-help.css
   var shortcut_help_default = ".hnt-discussion-shortcuts:not([hidden]) {\n  display: inline-flex; align-items: center; gap: .5em;\n  margin-inline-start: .55em; white-space: nowrap; font-size: 12px;\n}\n.hnt-discussion-shortcuts kbd { font-weight: bold; }\n.hnt-shortcut-help {\n  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;\n  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;\n}\n.hnt-shortcut-help::backdrop { background: #0008; }\n.hnt-shortcut-help h2 { margin: 0; font-size: 18px; }\n.hnt-shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }\n.hnt-shortcut-help dd { margin: 0; }\n.hnt-shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }\n";
 
@@ -883,7 +1136,7 @@
   // src/appearance.ts
   var style = element("style");
   style.id = "hn-tools-v17-style";
-  style.textContent = base_default + favicon_default + shortcut_help_default;
+  style.textContent = base_default + discussion_guide_default + favicon_default + shortcut_help_default;
   function applyAppearance() {
     const root = document.documentElement;
     if (!root) return;
@@ -892,7 +1145,11 @@
     root.classList.toggle("hnt-dark", dark);
     root.classList.toggle("hnt-custom", Boolean(palette));
     setPalette(root, palette);
-    root.classList.toggle("hnt-blue", settings.accent === "blue");
+    if (!palette) {
+      const color = accentColor(settings.accent);
+      root.style.setProperty("--hnt-palette-header", color);
+      root.style.setProperty("--hnt-palette-header-text", readableText(color));
+    }
     root.classList.toggle("hnt-focus", settings.focus);
     root.classList.toggle("hnt-touch", settings.touch);
     root.classList.toggle("hnt-mute-green", settings.muteGreenNames);
@@ -1455,7 +1712,7 @@
       const custom = palettes[slot.value === "dark" ? "dark" : "light"];
       if (custom) return custom;
       const base2 = presetPalette(slot.value === "light" ? "Classic HN" : "Warm Dark");
-      if (accent.value === "blue") base2.header = "#79b8f6";
+      base2.header = accent.value;
       return base2;
     }
     function refreshPreview(palette) {
@@ -1493,7 +1750,7 @@
       refreshPreview(palette);
     }
     slot.addEventListener("change", showSlot);
-    accent.addEventListener("change", () => {
+    accent.addEventListener("input", () => {
       if (!palettes[slot.value === "dark" ? "dark" : "light"]) showPalette();
     });
     selector.addEventListener("change", () => {
@@ -1649,17 +1906,41 @@
     }
     const appearance = section("Appearance and reading");
     addField(appearance, "theme", "Theme", choices.theme);
-    addField(appearance, "accent", "Default header accent", choices.accent);
+    const accent = element("input");
+    accent.type = "color";
+    const accentLabel = element("label", "Default header accent");
+    accentLabel.append(accent);
+    appearance.append(accentLabel);
+    fields.set("accent", accent);
     addField(appearance, "focus", "Focus Reading");
     addField(appearance, "touch", "Larger vote and collapse targets on touch screens");
     const layout = section("Story layout");
     const listOptions = group(layout, "Story list");
     addField(listOptions, "layout", "Story list view", choices.layout);
     addField(listOptions, "classicKeys", "Enable classic keyboard shortcuts");
+    addField(listOptions, "classicGuide", "Show discussion guide in wide Classic view");
+    storyCount(listOptions, "classicGuideCount", "Threads in the discussion guide", true);
     const explorerOptions = group(layout, "Story explorer");
     addField(explorerOptions, "explorerView", "Explorer default view", choices.explorerView);
     addField(explorerOptions, "graphRelation", "Default graph grouping", choices.graphRelation);
     addField(explorerOptions, "explorerSort", "Explorer default sort", choices.explorerSort);
+    function storyCount(parent, key, label, required) {
+      const input = element("input");
+      input.type = "number";
+      input.min = "1";
+      input.max = String(Number.MAX_SAFE_INTEGER);
+      input.required = required;
+      if (!required) input.placeholder = "Use default";
+      const row = element("label", label);
+      row.append(input);
+      parent.append(row);
+      fields.set(key, input);
+    }
+    storyCount(listOptions, "explorerCount", "Default stories per section", true);
+    const overrides = element("details");
+    overrides.append(element("summary", "Story counts by section"));
+    for (const { key, label } of explorerSections) storyCount(overrides, key, label, false);
+    listOptions.append(overrides);
     const inboxOptions = group(layout, "Story inbox");
     const width = element("input");
     width.type = "number";
@@ -1776,7 +2057,7 @@
       chatPanel.fill(values.chatPanelGateway, values.chatPanelModel);
       for (const [key, control] of fields) {
         if (control instanceof HTMLInputElement && control.type === "checkbox") control.checked = Boolean(values[key]);
-        else control.value = String(values[key]);
+        else control.value = key === "accent" ? accentColor(values.accent) : String(values[key]);
       }
       status.hidden = true;
       updateDisabledFields();
@@ -1787,6 +2068,10 @@
       for (const [key, control] of fields) {
         if (preview && !control.validity.valid) {
           draft[key] = settings[key];
+          continue;
+        }
+        if (key === "accent" && control.value === accentColor(settings.accent).toLowerCase()) {
+          draft[key] = settings.accent;
           continue;
         }
         draft[key] = control instanceof HTMLInputElement && control.type === "checkbox" ? control.checked : control.value;
@@ -1808,7 +2093,7 @@
       fill(values);
       saveSettings(values, key);
     });
-    opener.addEventListener("click", () => {
+    function openSettings() {
       if (dialog.open) return;
       if (baseline) apply(baseline);
       baseline = settings;
@@ -1818,11 +2103,19 @@
       dialog.showModal();
       if (picker.getClientRects().length) picker.focus();
       else navigation.querySelector("[aria-current]")?.focus();
+    }
+    opener.addEventListener("click", openSettings);
+    document.addEventListener("hnt-open-guide-settings", () => {
+      openSettings();
+      selectSection(layout.id);
+      fields.get("classicGuideCount").focus();
     });
     form.addEventListener("invalid", (event) => {
       if (event.target !== form.querySelector("input:invalid, select:invalid, textarea:invalid")) return;
       const section2 = event.target.closest("section");
       if (section2?.hidden) selectSection(section2.id);
+      const details = event.target.closest("details");
+      if (details) details.open = true;
     }, true);
     form.addEventListener("input", previewChanges);
     form.addEventListener("change", () => {
@@ -7466,10 +7759,13 @@
   }
 
   // src/story-graph.ts
+  function storyGroupName(story, relation) {
+    return relation === "author" ? story.author || "Submitter unlisted" : relation === "kind" ? story.kind : story.url.hostname.replace(/^www\./, "");
+  }
   function storyGraph(matches, relation, focused, choose) {
     const groups = /* @__PURE__ */ new Map();
     for (const story of matches) {
-      const name = relation === "author" ? story.author || "Submitter unlisted" : relation === "kind" ? story.kind : story.url.hostname.replace(/^www\./, "");
+      const name = storyGroupName(story, relation);
       const group = groups.get(name);
       if (group) group.push(story);
       else groups.set(name, [story]);
@@ -7574,7 +7870,7 @@
     const model = settings.chatPanelModel;
     const gateway = settings.chatPanelGateway;
     const store = settings.rememberThreadChat && discussionHistory(new URL(location.href).searchParams.get("id"));
-    let history = [];
+    let history2 = [];
     const storageStatus = element("p");
     storageStatus.hidden = true;
     storageStatus.setAttribute("role", "status");
@@ -7609,13 +7905,13 @@
     function restore() {
       if (!store) return;
       try {
-        history = store.read();
+        history2 = store.read();
       } catch {
         storageFailure();
         return;
       }
       log.replaceChildren();
-      for (const entry of history) {
+      for (const entry of history2) {
         const { result } = appendTurn(entry);
         if (entry.answer) renderMarkdown(result, entry.answer);
         if (entry.state !== "complete") result.append(element("p", labels[entry.state]));
@@ -7674,7 +7970,7 @@
           return;
         }
       }
-      history.length = 0;
+      history2.length = 0;
       log.replaceChildren();
       status.textContent = providerHint();
       sync();
@@ -7699,8 +7995,8 @@
         answer: "",
         state: "interrupted"
       };
-      const recentTurns = history.filter((turn) => turn.state === "complete").slice(local ? -2 : -5);
-      history.push(entry);
+      const recentTurns = history2.filter((turn) => turn.state === "complete").slice(local ? -2 : -5);
+      history2.push(entry);
       const { result, reply } = appendTurn(entry);
       result.textContent = "Waiting for a reply…";
       let lastSave = 0;
@@ -7731,11 +8027,11 @@
         const data = await untilAborted(readThread(), signal);
         signal.throwIfAborted();
         const limit = local ? 800 : 2400;
-        const recent = recentTurns.flatMap((turn) => [
+        const recent2 = recentTurns.flatMap((turn) => [
           { role: "user", content: turn.question.slice(0, limit) },
           { role: "assistant", content: turn.answer.slice(0, limit) }
         ]);
-        const lastQuestion = recent.filter((m) => m.role === "user").at(-1)?.content || "";
+        const lastQuestion = recent2.filter((m) => m.role === "user").at(-1)?.content || "";
         const evidence = discussionEvidence(data, prompt, local, lastQuestion);
         const context = { ...evidence, explorerGraph: currentStoryGraph(), previousSummary: readSummary().slice(0, local ? 500 : 2200) || void 0 };
         status.textContent = "Answering from " + evidence.commentsCollected + " collected comments…";
@@ -7758,13 +8054,13 @@
         } : void 0;
         let answer;
         if (session) {
-          const input = JSON.stringify({ evidence: context, conversation: recent, question: prompt });
+          const input = JSON.stringify({ evidence: context, conversation: recent2, question: prompt });
           answer = session.promptStreaming && onDelta ? await readPrompt(session.promptStreaming(input, { signal }), signal, onDelta) : await session.prompt(input, { signal });
         } else {
           answer = await chat(gateway, model, [
             { role: "system", content: instruction },
             { role: "user", content: JSON.stringify(context) },
-            ...recent,
+            ...recent2,
             { role: "user", content: prompt }
           ], signal, onDelta);
         }
@@ -8115,21 +8411,39 @@
       count.textContent = `${participants.size} distinct ${participants.size === 1 ? "participant" : "participants"}${scope} · Includes the submitter and named commenters.`;
       heading2.textContent = `Shared links · ${shared.size}${scope}`;
       if (!showLinks || !links.open) return;
+      const expanded = new Set(Array.from(list2.querySelectorAll("details[open]"), (details) => details.dataset.url));
       const items = document.createDocumentFragment();
-      for (const [href, { firstComment, comments }] of shared) {
+      for (const [href, { comments }] of shared) {
         const item = element("li");
-        const mentionLabel = comments.size === 1 ? "Source comment" : `First of ${comments.size} comments`;
         const url = link(href, href);
-        const mention = link(mentionLabel, `/item?id=${firstComment}`);
+        item.append(url);
+        let mentions = item;
+        if (comments.size > 1) {
+          const details = element("details");
+          details.dataset.url = href;
+          details.open = expanded.has(href);
+          details.append(element("summary", "Mentioned in " + comments.size + " comments"));
+          mentions = element("ul");
+          details.append(mentions);
+          item.append(details);
+        }
+        for (const id of comments) {
+          const mention = link(comments.size === 1 ? "Source comment" : "Comment #" + id, "/item?id=" + id);
+          if (mentions === item) item.append(" · ", mention);
+          else {
+            const entry = element("li");
+            entry.append(mention);
+            mentions.append(entry);
+          }
+        }
         if (settings.sharedLinksNewTab) {
-          for (const anchor of [url, mention]) {
+          for (const anchor of item.querySelectorAll("a")) {
             anchor.target = "_blank";
             anchor.rel = "noopener";
           }
         } else if (url.origin !== location.origin && window !== window.top) {
           url.target = "_top";
         }
-        item.append(url, " · ", mention);
         items.append(item);
       }
       if (!shared.size) items.append(element("li", "No shared links found in comments."));
@@ -8569,69 +8883,6 @@
     icon.style.width = icon.style.height = settings.faviconSize + "px";
   }
 
-  // src/inbox-pager.ts
-  function inboxPager(table2) {
-    const current = new URL(location.href);
-    current.hash = "";
-    const number = Number(current.searchParams.get("p") || 1);
-    const next = table2.querySelector("a.morelink[href]");
-    const pager = element("footer");
-    pager.className = "inbox-pager";
-    const home = link("Home", "/");
-    home.title = "Return to the Hacker News front page";
-    const destinations = { home };
-    pager.append(home);
-    const trailKey = (href) => "hn-tools-inbox-previous:" + href;
-    let previous = null;
-    try {
-      const saved = sessionStorage.getItem(trailKey(current.href));
-      if (saved) {
-        const url = new URL(saved);
-        const feed = (path) => path === "/" ? "/news" : path;
-        if (url.origin === current.origin && feed(url.pathname) === feed(current.pathname)) previous = url;
-      }
-    } catch {
-    }
-    if (!previous && Number.isSafeInteger(number) && number > 1 && !current.searchParams.has("next")) {
-      previous = new URL(current);
-      if (number === 2) previous.searchParams.delete("p");
-      else previous.searchParams.set("p", String(number - 1));
-    }
-    if (previous) {
-      destinations.previous = link("← Previous", previous.href);
-      pager.append(destinations.previous);
-    }
-    if (current.searchParams.has("p") && Number.isSafeInteger(number) && number > 0) {
-      pager.append(element("span", "Page " + number));
-    }
-    if (next && next.origin === location.origin) {
-      let rememberPrevious2 = function() {
-        try {
-          sessionStorage.setItem(trailKey(forward.href), current.href);
-        } catch {
-        }
-      };
-      var rememberPrevious = rememberPrevious2;
-      const forward = link("Next →", next.href);
-      next.addEventListener("click", rememberPrevious2);
-      forward.addEventListener("click", rememberPrevious2);
-      pager.append(forward);
-      destinations.next = forward;
-    }
-    return { pager, go(direction) {
-      destinations[direction]?.click();
-    } };
-  }
-
-  // src/story-listing.ts
-  var listings = /* @__PURE__ */ new Set(["/", "/news", "/newest", "/best", "/ask", "/show", "/front", "/jobs", "/shownew"]);
-  function storyListing() {
-    if (window.self !== window.top || !listings.has(location.pathname)) return;
-    const rows = [...document.querySelectorAll("#hnmain tr.athing[id]")];
-    const table2 = rows[0]?.closest("table");
-    if (table2) return { rows, table: table2, paging: inboxPager(table2) };
-  }
-
   // src/comment-shortcuts.ts
   var commentBindings = [
     ["N / P", "Next / previous visible comment"],
@@ -8746,12 +8997,7 @@
   }
 
   // src/classic-shortcuts.ts
-  function setupClassicShortcuts({ rows, table: table2, paging }, peek2) {
-    const stories = rows.flatMap((row) => {
-      const title = row.querySelector(".titleline > a[href]");
-      return title && /^\d+$/.test(row.id) ? [{ row, title }] : [];
-    });
-    if (!stories.length) return;
+  function setupClassicShortcuts({ table: table2, paging }, peek2, signal) {
     const bindings = [
       ["J / K", "Next / previous story"],
       ["↓ / ↑", "Next / previous story with a title focused"],
@@ -8772,6 +9018,11 @@
       if (!target) return;
       const key = event.key.toLowerCase();
       if (key !== "h" && target.closest("#hnt-comment-peek")) return;
+      const stories = [...table2.querySelectorAll("tr.athing[id]")].flatMap((row2) => {
+        const title = row2.querySelector(".titleline > a[href]");
+        return title && /^\d+$/.test(row2.id) ? [{ row: row2, title }] : [];
+      });
+      if (!stories.length) return;
       const row = target.closest("tr");
       const index = row ? stories.findIndex((story2) => story2.row === row || story2.row.nextElementSibling === row) : -1;
       const story = stories[index];
@@ -8795,7 +9046,11 @@
         return;
       }
       event.preventDefault();
-    });
+    }, { signal });
+    signal.addEventListener("abort", () => {
+      trigger.remove();
+      help.remove();
+    }, { once: true });
     return () => {
       const enabled = settings.layout === "classic" && settings.classicKeys;
       trigger.hidden = !enabled;
@@ -8804,15 +9059,282 @@
     };
   }
 
+  // src/discussion-guide.ts
+  function postingTime(title) {
+    const iso = title?.split(" ")[0];
+    if (!iso || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ?$/.test(iso)) return NaN;
+    return Date.parse(iso.endsWith("Z") ? iso : iso + "Z");
+  }
+  function rankedDiscussions(stories, recent2, now, limit) {
+    return stories.flatMap((story, index) => {
+      if (story.comments <= 0) return [];
+      const hours = (now - story.postedAt) / 36e5;
+      if (recent2 && !(hours >= 0 && hours <= 24)) return [];
+      const value = recent2 ? story.comments / Math.max(hours, 1) : story.comments;
+      return [{ story, index, value }];
+    }).sort((a, b) => b.value - a.value || a.index - b.index).slice(0, limit);
+  }
+  function discussionGuide(table2, signal) {
+    const wide = matchMedia("(min-width: 1100px)");
+    const grid = element("div");
+    grid.className = "hnt-guide-layout";
+    const panel = element("aside");
+    panel.className = "hnt-guide";
+    panel.setAttribute("aria-label", "Discussion guide");
+    const title = element("h2", "Discussion guide");
+    const heading2 = element("div");
+    heading2.className = "hnt-guide-heading";
+    const configure = element("button", "Settings");
+    configure.type = "button";
+    configure.setAttribute("aria-label", "Discussion guide settings");
+    configure.setAttribute("aria-haspopup", "dialog");
+    configure.setAttribute("aria-controls", "hnt-settings");
+    configure.addEventListener("click", () => document.dispatchEvent(new Event("hnt-open-guide-settings")));
+    heading2.append(title, configure);
+    const scope = element("p");
+    const modes = element("div");
+    modes.className = "hnt-guide-modes";
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", "Rank discussions");
+    const most = element("button", "Most discussed");
+    const active = element("button", "New and active");
+    most.type = active.type = "button";
+    modes.append(most, active);
+    const method = element("p");
+    method.className = "hnt-guide-method";
+    const picks = element("ol");
+    const note = element("p");
+    note.className = "hnt-guide-note";
+    panel.append(heading2, scope, modes, method, picks, note);
+    const ns = "http://www.w3.org/2000/svg";
+    const connector = document.createElementNS(ns, "svg");
+    connector.classList.add("hnt-guide-connector");
+    connector.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    const dot = document.createElementNS(ns, "circle");
+    dot.setAttribute("r", "3");
+    connector.append(path, dot);
+    let batch = [];
+    let recent2 = false;
+    let limit = Number(settings.classicGuideCount);
+    let target;
+    let frame = 0;
+    function draw() {
+      frame = 0;
+      connector.style.display = "none";
+      if (!target) return;
+      const { story, pick } = target;
+      const origin = grid.getBoundingClientRect();
+      const row = (story.nativeTitle.closest(".titleline") || story.nativeTitle).getBoundingClientRect();
+      const item = pick.getBoundingClientRect();
+      const rail = panel.getBoundingClientRect();
+      const y = (row.top + row.bottom) / 2;
+      const headline = pick.querySelector("a").getBoundingClientRect();
+      const endY = (headline.top + headline.bottom) / 2;
+      if (y < 0 || y > innerHeight || endY < rail.top || endY > Math.min(rail.bottom, innerHeight)) return;
+      const start = Math.min(row.right + 5, table2.getBoundingClientRect().right + 2) - origin.left;
+      const end = item.left - origin.left - 5;
+      const elbow = rail.left - origin.left - 12;
+      path.setAttribute("d", `M ${start} ${y - origin.top} H ${elbow} V ${endY - origin.top} H ${end}`);
+      dot.setAttribute("cx", String(start));
+      dot.setAttribute("cy", String(y - origin.top));
+      connector.style.display = "block";
+    }
+    function scheduleDraw() {
+      if (target && !frame) frame = requestAnimationFrame(draw);
+    }
+    function mark(story, pick) {
+      target?.story.nativeRows[0].classList.remove("hnt-guide-target");
+      target = story && pick ? { story, pick } : void 0;
+      if (target) {
+        target.story.nativeRows[0].classList.add("hnt-guide-target");
+        scheduleDraw();
+      } else connector.style.display = "none";
+    }
+    table2.addEventListener("focusout", (event) => {
+      if (event.target === target?.story.nativeTitle) mark();
+    }, { signal });
+    window.addEventListener("scroll", scheduleDraw, { passive: true, signal });
+    panel.addEventListener("scroll", scheduleDraw, { passive: true, signal });
+    window.addEventListener("resize", scheduleDraw, { passive: true, signal });
+    function paint() {
+      mark();
+      const ranked = rankedDiscussions(batch, recent2, Date.now(), limit);
+      const total = batch.reduce((sum, story) => sum + story.comments, 0);
+      scope.textContent = batch.length.toLocaleString() + " loaded stories · " + total.toLocaleString() + " comments";
+      most.setAttribute("aria-pressed", String(!recent2));
+      active.setAttribute("aria-pressed", String(recent2));
+      method.hidden = !recent2;
+      method.textContent = "Comments per hour for stories posted in the last 24 hours. The first hour counts as one.";
+      const items = document.createDocumentFragment();
+      for (const { story, value, index } of ranked) {
+        const pick = element("li");
+        const discussion = link(story.title, "/item?id=" + story.id);
+        const rank = story.nativeRows[0].querySelector(".rank")?.textContent?.match(/\d+/)?.[0] || String(index + 1);
+        const locate = element("button", "← #" + rank);
+        locate.type = "button";
+        locate.className = "hnt-guide-locate";
+        locate.title = "Locate story #" + rank + " in the list";
+        locate.setAttribute("aria-label", locate.title + ": " + story.title);
+        locate.addEventListener("click", () => {
+          story.nativeTitle.focus({ preventScroll: true });
+          story.nativeTitle.scrollIntoView({ block: "center" });
+          mark(story, pick);
+        });
+        const metric = element("div");
+        metric.className = "hnt-guide-metric";
+        const track = element("span");
+        track.className = "hnt-guide-track";
+        track.setAttribute("aria-hidden", "true");
+        const bar = element("span");
+        bar.style.width = 100 * value / ranked[0].value + "%";
+        track.append(bar);
+        const rate = value < 0.1 ? "<0.1" : value.toLocaleString(void 0, { maximumFractionDigits: 1 });
+        metric.append(track, element("span", recent2 ? rate + " comments/h" : story.comments.toLocaleString() + (story.comments === 1 ? " comment" : " comments")));
+        pick.append(discussion, locate, metric);
+        pick.addEventListener("pointerenter", () => mark(story, pick));
+        pick.addEventListener("focusin", () => mark(story, pick));
+        pick.addEventListener("pointerleave", () => {
+          if (target?.pick === pick && !pick.matches(":focus-within") && document.activeElement !== story.nativeTitle) mark();
+        });
+        pick.addEventListener("focusout", (event) => {
+          if (!pick.contains(event.relatedTarget)) mark();
+        });
+        items.append(pick);
+      }
+      picks.replaceChildren(items);
+      note.textContent = "";
+      if (!ranked.length) {
+        note.textContent = "No stories posted in the last 24 hours have comments.";
+      } else if (!recent2) {
+        const leaders = ranked.slice(0, 3);
+        const share = Math.round(100 * leaders.reduce((sum, { story }) => sum + story.comments, 0) / total);
+        const subject = leaders.length === 1 ? "The top thread has" : "The top " + leaders.length + " threads have";
+        note.textContent = subject + " " + share + "% of loaded comments.";
+      }
+      note.hidden = !note.textContent;
+    }
+    function mode(value) {
+      if (recent2 === value) return;
+      recent2 = value;
+      paint();
+    }
+    most.addEventListener("click", () => mode(false));
+    active.addEventListener("click", () => mode(true));
+    function detach() {
+      mark();
+      if (grid.parentNode) grid.replaceWith(table2);
+    }
+    function refresh(next = batch) {
+      const nextLimit = Number(settings.classicGuideCount);
+      const changed = batch !== next || limit !== nextLimit;
+      limit = nextLimit;
+      batch = next;
+      if (settings.layout !== "classic" || !settings.classicGuide || !wide.matches || !batch.some((story) => story.comments > 0)) {
+        detach();
+      } else if (!grid.isConnected) {
+        table2.before(grid);
+        grid.append(table2, panel, connector);
+        paint();
+      } else if (changed) paint();
+    }
+    wide.addEventListener("change", () => refresh(), { signal });
+    signal.addEventListener("abort", () => {
+      detach();
+      cancelAnimationFrame(frame);
+    }, { once: true });
+    return refresh;
+  }
+
+  // src/explorer-pages.ts
+  function continuation(page, offset) {
+    const url = new URL(page);
+    url.searchParams.set("hnt_start", String(offset));
+    return url.href;
+  }
+  function explorerPages(firstStories, nativeNext, parse, display, startURL = location.href) {
+    const url = new URL(startURL);
+    const offset = Number(url.searchParams.get("hnt_start"));
+    url.searchParams.delete("hnt_start");
+    url.hash = "";
+    const pages = [{ url, stories: firstStories, next: nativeNext }];
+    let request2;
+    let target = 0;
+    async function load(count, signal) {
+      const matches = [];
+      const seen = /* @__PURE__ */ new Set();
+      let loading = false;
+      for (let index = 0; ; index++) {
+        const page = pages[index];
+        const start = index === 0 && Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
+        for (let row = start; row < page.stories.length; row++) {
+          const story = page.stories[row];
+          if (seen.has(story.id)) continue;
+          if (matches.length === count) {
+            display(matches, continuation(page.url, row), "ready");
+            return;
+          }
+          seen.add(story.id);
+          matches.push(story);
+        }
+        const next = page.next;
+        if (!next || matches.length === count) {
+          display(matches, next, "ready");
+          return;
+        }
+        if (pages[index + 1]) continue;
+        if (!loading) {
+          display([...matches], void 0, "loading");
+          loading = true;
+        }
+        try {
+          const doc = await feedDocument(next, signal);
+          signal.throwIfAborted();
+          const pageURL = new URL(next);
+          const rows = [...doc.querySelectorAll("#hnmain tr.athing[id]")];
+          const stories = parse(rows, pageURL);
+          if (!stories.length && !doc.querySelector("#hnmain .pagetop")) throw new Error();
+          const more = rows[0]?.closest("table")?.querySelector("a.morelink[href]")?.getAttribute("href");
+          const nextURL = more ? new URL(more, pageURL) : void 0;
+          if (nextURL && (nextURL.origin !== url.origin || explorerSection(nextURL.pathname) !== explorerSection(url.pathname) || nextURL.href === next || pages.some((loaded) => loaded.url.href === nextURL.href))) throw new Error();
+          pages.push({ url: pageURL, stories, next: nextURL?.href });
+        } catch {
+          if (!signal.aborted) display(matches, next, "failed");
+          return;
+        }
+      }
+    }
+    return (count, retry = false) => {
+      if (target === count && !retry) return;
+      target = count;
+      request2?.abort();
+      if (!count) return;
+      request2 = new AbortController();
+      void load(count, request2.signal);
+    };
+  }
+
   // src/story-explorer.ts
-  function storyExplorer(stories, rows, update) {
+  function renderStoryRows(rows, matches) {
+    let next = rows.firstElementChild;
+    for (const { anchor } of matches) {
+      if (next === anchor) next = next.nextElementSibling;
+      else rows.insertBefore(anchor, next);
+    }
+    while (next) {
+      const stale = next;
+      next = next.nextElementSibling;
+      stale.remove();
+    }
+  }
+  function storyExplorer(stories, rows, update, signal, navigate) {
     const rail = element("details");
     rail.className = "filters";
     const narrow = matchMedia("(max-width: 860px)");
     rail.open = !narrow.matches;
     narrow.addEventListener("change", () => {
       rail.open = !narrow.matches;
-    });
+    }, { signal });
     rail.append(element("summary", "Filters"));
     const form = element("form");
     form.addEventListener("submit", (event) => event.preventDefault());
@@ -8820,30 +9342,65 @@
     function group(title, name, options) {
       const fieldset = element("fieldset");
       fieldset.append(element("legend", title));
-      for (const [value, label, count] of options) {
+      const controls = options.map(([value, label]) => {
         const row = element("label");
         const radio = element("input");
         radio.type = "radio";
         radio.name = name;
         radio.value = value;
         radio.defaultChecked = value === "";
-        row.append(radio, element("span", label));
-        if (count !== void 0) row.append(element("small", String(count)));
+        const count = element("small");
+        row.append(radio, element("span", label), count);
         fieldset.append(row);
-      }
+        return { radio, count };
+      });
       form.append(fieldset);
+      return controls;
     }
-    group("Story type", "kind", [
-      ["", "All stories", stories.length],
-      ...["Article", "Ask HN", "Show HN", "Job"].map((kind) => [kind, kind, stories.filter((story) => story.kind === kind).length])
-    ]);
-    group("Comments", "minimum", [["", "Any count"], ["1", "At least 1"], ["25", "25 or more"], ["100", "100 or more"]]);
+    const kinds = ["", "Article", "Ask HN", "Show HN", "Job"];
+    const kindFilter = group("Story type", "kind", kinds.map((kind) => [kind, kind || "All stories"]));
+    const activeKind = [...storyTypeFeeds].find(([, feed]) => feed.path === location.pathname)?.[0] || "";
+    const feedCounts = kindFilter.flatMap(({ radio, count }) => {
+      radio.defaultChecked = radio.value === activeKind;
+      const feed = storyTypeFeeds.get(radio.value);
+      if (!feed || feed.path === location.pathname) return [];
+      radio.parentElement.title = "Open the " + feed.label + " feed";
+      const href = new URL(feed.path, location.origin).href;
+      const load = explorerPages(
+        [],
+        href,
+        (rows2, url) => rows2.filter((row) => storyTitle(row, url)).map((row) => ({ id: row.id })),
+        (batch, _next, state) => {
+          count.textContent = state === "ready" ? String(batch.length) : state === "loading" ? "…" : "—";
+          count.title = state === "ready" ? "Stories in the " + feed.label + " feed" : state === "loading" ? "Counting stories…" : "Count unavailable";
+        },
+        href
+      );
+      return [{ feed, load }];
+    });
+    function refreshFeedCounts() {
+      const enabled = settings.layout === "explorer" && rail.open && rail.isConnected;
+      for (const { feed, load } of feedCounts) load(enabled ? Number(settings[feed.key] || settings.explorerCount) : 0);
+    }
+    rail.addEventListener("toggle", refreshFeedCounts, { signal });
+    signal.addEventListener("abort", () => {
+      for (const { load } of feedCounts) load(0);
+    }, { once: true });
+    const commentFilter = group("Comments", "minimum", [["", "Any count"], ["1", "At least 1"], ["25", "25 or more"], ["100", "100 or more"]]);
     const domainLabel = element("label", "Source");
     domainLabel.className = "source-filter";
     const domain = element("select");
     domain.add(new Option("All domains", ""));
     const hostname = (story) => story.url.hostname.replace(/^www\./, "");
-    for (const site of [...new Set(stories.map(hostname))].sort()) domain.add(new Option(site, site));
+    function setStories(next) {
+      stories = next;
+      const selected = domain.value;
+      domain.replaceChildren(new Option("All domains", ""));
+      const sites = [...new Set(stories.map(hostname))].sort();
+      for (const site of sites) domain.add(new Option(site, site));
+      if (sites.includes(selected)) domain.value = selected;
+      apply();
+    }
     domainLabel.append(domain);
     form.append(domainLabel);
     const clear = element("button", "Clear filters");
@@ -8892,18 +9449,33 @@
     });
     graphTools.append(relationLabel, resetGroup);
     toolbar.append(search, sort, views, graphTools);
+    let selectedKind = activeKind;
     function apply() {
       const fields = new FormData(form);
-      const kind = fields.get("kind");
+      const kind = selectedKind;
       const minimum = Number(fields.get("minimum"));
       const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      const matches = stories.filter((story) => {
+      const candidates = stories.filter((story) => {
         const text2 = [story.title, hostname(story), story.author].join(" ").toLowerCase();
-        return (!kind || story.kind === kind) && story.comments >= minimum && (!domain.value || hostname(story) === domain.value) && terms.every((term) => text2.includes(term));
+        return (!focusedGroup || storyGroupName(story, relation.value) === focusedGroup) && (!domain.value || hostname(story) === domain.value) && terms.every((term) => text2.includes(term));
       });
+      const byComments = candidates.filter((story) => story.comments >= minimum);
+      const byKind = candidates.filter((story) => !kind || kind === activeKind || story.kind === kind);
+      for (const { radio, count } of kindFilter) {
+        if (storyTypeFeeds.has(radio.value) && radio.value !== activeKind) continue;
+        const n = radio.value && radio.value !== activeKind ? byComments.filter((story) => story.kind === radio.value).length : byComments.length;
+        count.textContent = String(n);
+        radio.disabled = !!radio.value && !radio.checked && !n;
+      }
+      for (const { radio, count } of commentFilter) {
+        const n = byKind.filter((story) => story.comments >= Number(radio.value)).length;
+        count.textContent = String(n);
+        radio.disabled = !!radio.value && !radio.checked && !n;
+      }
+      const matches = byKind.filter((story) => story.comments >= minimum);
       if (sort.value === "points") matches.sort((a, b) => b.points - a.points);
       if (sort.value === "comments") matches.sort((a, b) => b.comments - a.comments);
-      clear.disabled = !(kind || minimum || domain.value || terms.length);
+      clear.disabled = !(kind !== activeKind || minimum || domain.value || terms.length || focusedGroup);
       for (const button of views.querySelectorAll("button")) {
         button.setAttribute("aria-pressed", String(button.value === view));
       }
@@ -8921,7 +9493,7 @@
         rows.replaceChildren(...result.ordered.length ? [result.graph] : []);
         update(result.ordered);
       } else {
-        rows.replaceChildren(...matches.map((story) => story.anchor));
+        renderStoryRows(rows, matches);
         update(matches);
       }
     }
@@ -8929,11 +9501,25 @@
       focusedGroup = "";
       apply();
     }
-    form.addEventListener("change", refilter);
+    form.addEventListener("change", (event) => {
+      const input = event.target;
+      if (input instanceof HTMLInputElement && input.name === "kind") {
+        const feed = storyTypeFeeds.get(input.value);
+        if (feed && feed.path !== location.pathname) {
+          navigate(feed.path);
+          return;
+        }
+        selectedKind = input.value;
+        navigate(location.pathname + location.search);
+      }
+      apply();
+    });
     search.addEventListener("input", refilter);
     relation.addEventListener("change", refilter);
     sort.addEventListener("change", apply);
     clear.addEventListener("click", () => {
+      selectedKind = activeKind;
+      navigate(location.pathname + location.search);
       form.reset();
       search.value = "";
       refilter();
@@ -8942,7 +9528,13 @@
     let defaultSort;
     let defaultView;
     let defaultRelation;
-    return { rail, toolbar, search, refresh() {
+    function pending(url) {
+      const destination = kindFilter.find(({ radio }) => url && storyTypeFeeds.get(radio.value)?.path === url.pathname);
+      (destination || kindFilter.find(({ radio }) => radio.value === selectedKind)).radio.checked = true;
+      rows.setAttribute("aria-busy", String(Boolean(url)));
+    }
+    return { rail, toolbar, search, setStories, pending, refreshFeedCounts, refresh() {
+      refreshFeedCounts();
       if (defaultView !== settings.explorerView || defaultRelation !== settings.graphRelation) {
         defaultView = settings.explorerView;
         defaultRelation = settings.graphRelation;
@@ -8959,7 +9551,7 @@
   }
 
   // src/inbox-divider.ts
-  function inboxDivider(inbox) {
+  function inboxDivider(inbox2) {
     const divider = element("div");
     divider.className = "splitter";
     divider.tabIndex = 0;
@@ -8974,7 +9566,7 @@
     let drag;
     function display(value) {
       width = Math.max(inboxWidthRange.min, Math.min(inboxWidthRange.max, Math.round(value)));
-      inbox.style.setProperty("--list-width", width + "%");
+      inbox2.style.setProperty("--list-width", width + "%");
       divider.setAttribute("aria-valuenow", String(width));
       divider.setAttribute("aria-valuetext", width + "% of the inbox");
     }
@@ -8990,9 +9582,9 @@
     }
     divider.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || !event.isPrimary || drag) return;
-      drag = { id: event.pointerId, startX: event.clientX, startWidth: width, pixels: inbox.clientWidth };
+      drag = { id: event.pointerId, startX: event.clientX, startWidth: width, pixels: inbox2.clientWidth };
       divider.setPointerCapture(event.pointerId);
-      inbox.classList.add("resizing");
+      inbox2.classList.add("resizing");
       divider.focus({ preventScroll: true });
       event.preventDefault();
     });
@@ -9002,13 +9594,13 @@
     divider.addEventListener("pointerup", (event) => {
       if (drag?.id !== event.pointerId) return;
       drag = void 0;
-      inbox.classList.remove("resizing");
+      inbox2.classList.remove("resizing");
       save();
     });
     divider.addEventListener("lostpointercapture", () => {
       if (drag) display(drag.startWidth);
       drag = void 0;
-      inbox.classList.remove("resizing");
+      inbox2.classList.remove("resizing");
     });
     divider.addEventListener("keydown", (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -9038,7 +9630,7 @@
   }
 
   // src/inbox-shortcuts.ts
-  function setupInboxShortcuts(host, root, actions) {
+  function setupInboxShortcuts(host, root, actions, signal) {
     const { trigger, help } = shortcutHelp("Inbox", [
       ["J / K", "Next / previous story"],
       ["↓ / ↑", "Next / previous story in the list"],
@@ -9081,12 +9673,12 @@
       }
       event.preventDefault();
     }
-    document.addEventListener("keydown", handle);
+    document.addEventListener("keydown", handle, { signal });
     return {
       trigger,
       discussionControls,
       listenIn(doc) {
-        doc.addEventListener("keydown", handle);
+        doc.addEventListener("keydown", handle, { signal });
       },
       refresh() {
         trigger.hidden = !settings.inboxKeys;
@@ -9132,6 +9724,7 @@
   border: 1px solid var(--rule); background: var(--hnt-control); color: var(--hnt-text);
   border-radius: 7px; font: 13px system-ui, sans-serif; padding: 7px 9px;
 }
+.filters fieldset label:has(:disabled) { color: var(--hnt-muted); cursor: default; }
 .source-filter select { display: block; width: 100%; margin-top: 5px; }
 .clear-filters { margin-top: 14px; cursor: pointer; }
 .clear-filters:disabled { opacity: .5; cursor: default; }
@@ -9307,7 +9900,33 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     node.className = className;
     return node;
   }
-  function setupInbox({ rows, table: table2, paging }, updateReader2) {
+  function parseStories(rows, page) {
+    return rows.flatMap((row) => {
+      const entry = storyTitle(row, page);
+      if (!entry) return [];
+      const { title, url } = entry;
+      const meta = row.nextElementSibling?.querySelector(".subtext");
+      const anchor = link("", "/item?id=" + row.id);
+      anchor.className = "story-row";
+      const source = labeled("span", "story-source", url.hostname.replace(/^www\./, ""));
+      const counts = [...meta?.querySelectorAll("a") || []].find((a) => /comments?$|^discuss$/i.test(a.textContent.trim()));
+      const detail = [meta?.querySelector(".score"), counts, meta?.querySelector(".age")].filter(Boolean).map((node) => node.textContent.trim()).join(" · ");
+      const headline = labeled("span", "story-title", title.textContent.trim());
+      anchor.append(source, headline, labeled("span", "story-meta", detail));
+      const name = title.textContent.trim();
+      const author = meta?.querySelector(profileLink)?.textContent.trim() || "";
+      const job = page.pathname === "/jobs" || meta?.querySelector(".age") && !author && !counts && !meta.querySelector(".score, .subline") && !row.querySelector(".votelinks");
+      const kind = job ? "Job" : /^Ask HN:/i.test(name) ? "Ask HN" : /^Show HN:/i.test(name) ? "Show HN" : "Article";
+      const points = parseInt(meta?.querySelector(".score")?.textContent || "0", 10);
+      const comments = parseInt(counts?.textContent.replaceAll(",", "") || "0", 10) || 0;
+      const postedAt = postingTime(meta?.querySelector(".age")?.getAttribute("title") ?? null);
+      const category = labeled("small", "story-kind", kind);
+      category.dataset.kind = kind;
+      source.append(category);
+      return [{ id: row.id, nativeRows: nativeStoryRows(row), nativeTitle: title, postedAt, anchor, headline, title: name, url, author, kind, points, comments }];
+    });
+  }
+  function setupInbox({ rows, table: table2, paging, section }, updateReader2, signal, navigate, bindPreviews) {
     const host = element("section");
     host.id = "hnt-inbox";
     const shadow = host.attachShadow({ mode: "open" });
@@ -9315,7 +9934,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     sheet.replaceSync(inbox_default + story_explorer_default + favicon_default + shortcut_help_default);
     const custom = new CSSStyleSheet();
     shadow.adoptedStyleSheets = [sheet, custom];
-    const inbox = labeled("div", "inbox");
+    const inbox2 = labeled("div", "inbox");
     const list2 = labeled("nav", "story-list");
     list2.id = "story-list";
     list2.setAttribute("aria-label", "Story inbox");
@@ -9333,33 +9952,12 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     const status = labeled("p", "status");
     status.setAttribute("role", "status");
     pane.append(toolbar, status);
-    const splitter = inboxDivider(inbox);
-    inbox.append(list2, splitter.divider, pane);
+    const splitter = inboxDivider(inbox2);
+    inbox2.append(list2, splitter.divider, pane);
     const shell = element("div");
     shadow.append(shell);
-    shell.append(inbox);
-    const stories = rows.flatMap((row) => {
-      const title2 = row.querySelector(".titleline > a[href]");
-      if (!title2 || !/^\d+$/.test(row.id)) return [];
-      const meta = row.nextElementSibling?.querySelector(".subtext");
-      const anchor = link("", "/item?id=" + row.id);
-      anchor.className = "story-row";
-      const source = labeled("span", "story-source", title2.hostname.replace(/^www\./, ""));
-      const counts = [...meta?.querySelectorAll("a") || []].find((a) => /comments?$|^discuss$/i.test(a.textContent.trim()));
-      const detail = [meta?.querySelector(".score"), counts, meta?.querySelector(".age")].filter(Boolean).map((node) => node.textContent.trim()).join(" · ");
-      const headline = labeled("span", "story-title", title2.textContent.trim());
-      anchor.append(source, headline, labeled("span", "story-meta", detail));
-      storyRows.append(anchor);
-      const name = title2.textContent.trim();
-      const author = meta?.querySelector(profileLink)?.textContent.trim() || "";
-      const kind = /^Ask HN:/i.test(name) ? "Ask HN" : /^Show HN:/i.test(name) ? "Show HN" : location.pathname === "/jobs" || !author && !meta?.querySelector(".score") ? "Job" : "Article";
-      const points = parseInt(meta?.querySelector(".score")?.textContent || "0", 10);
-      const comments = parseInt(counts?.textContent.replaceAll(",", "") || "0", 10) || 0;
-      const category = labeled("small", "story-kind", kind);
-      category.dataset.kind = kind;
-      source.append(category);
-      return [{ anchor, headline, title: name, url: new URL(title2.href), author, kind, points, comments }];
-    });
+    shell.append(inbox2);
+    const stories = parseStories(rows, new URL(location.href));
     if (!stories.length) return;
     const title = element("h2", "Story inbox");
     const total = element("span");
@@ -9369,17 +9967,57 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     const narrow = matchMedia("(max-width: 860px)");
     let active;
     let frame;
+    let batch = stories;
+    const renderNative = nativeStoryList(stories);
+    const refreshGuide = discussionGuide(table2, signal);
     let visible = stories;
+    let opening = "";
+    function updateTotal() {
+      total.textContent = opening || visible.length + " of " + batch.length + " stories";
+    }
     const empty = labeled("p", "empty-results", "No stories match these filters.");
     const explorer = storyExplorer(stories, storyRows, (matches) => {
       visible = matches;
       if (!matches.length) storyRows.append(empty);
-      total.textContent = matches.length + " of " + stories.length + " stories";
+      updateTotal();
       if (active && !matches.some((story) => story.anchor === active)) {
-        inbox.classList.remove("reading");
-        inbox.classList.add("list-only");
+        inbox2.classList.remove("reading");
+        inbox2.classList.add("list-only");
       }
+    }, signal, navigate);
+    const loadStatus = element("span");
+    loadStatus.setAttribute("role", "status");
+    const retry = element("button", "Retry");
+    retry.type = "button";
+    retry.hidden = true;
+    paging.pager.append(loadStatus, retry);
+    function renderBatch() {
+      if (settings.layout === "classic") return;
+      if (settings.layout === "explorer") {
+        const focused = shadow.activeElement;
+        explorer.setStories(batch);
+        if (focused instanceof HTMLAnchorElement && storyRows.contains(focused)) focused.focus({ preventScroll: true });
+      } else {
+        visible = batch;
+        storyRows.classList.remove("story-graph");
+        renderStoryRows(storyRows, batch);
+        total.textContent = batch.length + " stories";
+      }
+      for (const story of batch) updateFavicon(story.headline, story.url);
+    }
+    const loadStories = explorerPages(stories, paging.nativeNext, parseStories, (loaded, next, state) => {
+      batch = loaded;
+      renderNative(batch);
+      refreshGuide(batch);
+      bindPreviews(batch.map((story) => story.nativeRows[0]));
+      for (const story of batch) updateFavicon(story.nativeTitle, story.url);
+      renderBatch();
+      paging.setNext(next);
+      loadStatus.textContent = state === "failed" ? "Could not load more stories." : state === "loading" ? "Loading more stories…" : "";
+      retry.hidden = state !== "failed";
     });
+    const desiredCount = () => Number(settings[section.key] || settings.explorerCount);
+    retry.addEventListener("click", () => loadStories(desiredCount(), true));
     explorer.search.addEventListener("keydown", (event) => {
       if (settings.inboxKeys && event.key === "ArrowDown" && visible.length && !event.isComposing) {
         event.preventDefault();
@@ -9389,8 +10027,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     shell.prepend(explorer.rail);
     heading2.after(explorer.toolbar);
     function returnToList() {
-      inbox.classList.remove("reading");
-      inbox.classList.add("list-only");
+      inbox2.classList.remove("reading");
+      inbox2.classList.add("list-only");
       (visible.find((story) => story.anchor === active)?.anchor || visible[0]?.anchor || explorer.search).focus();
     }
     const shortcuts = setupInboxShortcuts(host, shadow, {
@@ -9399,7 +10037,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
         const focused = visible.findIndex((story2) => story2.anchor === shadow.activeElement);
         const current = focused >= 0 ? focused : visible.findIndex((story2) => story2.anchor === active);
         const story = visible[Math.max(0, Math.min(visible.length - 1, current + step))];
-        if (settings.layout === "explorer" && !inbox.classList.contains("reading")) {
+        if (settings.layout === "explorer" && !inbox2.classList.contains("reading")) {
           story.anchor.focus();
           return;
         }
@@ -9417,12 +10055,12 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
         explorer.search.focus();
       },
       page: paging.go
-    });
+    }, signal);
     heading2.insertBefore(shortcuts.trigger, heading2.lastChild);
     toolbar.insertBefore(shortcuts.discussionControls, standalone);
     function select(story, focusReader = false) {
-      inbox.classList.remove("list-only");
-      inbox.classList.add("reading");
+      inbox2.classList.remove("list-only");
+      inbox2.classList.add("reading");
       if (active === story.anchor && frame) {
         if (focusReader) frame.focus();
         return;
@@ -9461,20 +10099,25 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       pane.append(next);
       if (focusReader) next.focus();
     }
-    for (const story of stories) {
-      story.anchor.addEventListener("click", (event) => {
-        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        select(story);
-        if (narrow.matches) back.focus();
-      });
-    }
+    storyRows.addEventListener("click", (event) => {
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const anchor = event.target instanceof Element ? event.target.closest("a.story-row") : null;
+      const story = anchor && visible.find((candidate) => candidate.anchor === anchor);
+      if (!story) return;
+      event.preventDefault();
+      select(story);
+      if (narrow.matches) back.focus();
+    });
     back.addEventListener("click", returnToList);
     narrow.addEventListener("change", () => {
-      if (host.isConnected && settings.layout === "inbox" && !narrow.matches && !frame) select(stories[0]);
-    });
+      if (host.isConnected && settings.layout === "inbox" && !narrow.matches && !frame && batch.length) select(batch[0]);
+    }, { signal });
+    signal.addEventListener("abort", () => {
+      loadStories(0);
+      host.remove();
+    }, { once: true });
     let previousLayout = "";
-    return (preview = false) => {
+    function refresh(preview = false) {
       const isExplorer = settings.layout === "explorer";
       const changed = previousLayout !== settings.layout;
       previousLayout = settings.layout;
@@ -9483,6 +10126,16 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       document.documentElement.classList.toggle("hnt-inbox-page", enabled);
       table2.classList.toggle("hnt-original-list", enabled);
       host.hidden = !enabled;
+      if (changed) {
+        if (!isExplorer) explorer.refreshFeedCounts();
+        (enabled ? paging.pager : paging.nativeMore.parentElement).append(loadStatus, retry);
+      }
+      const previousBatch = batch;
+      loadStories(desiredCount());
+      if (previousBatch === batch) {
+        refreshGuide(batch);
+        if (changed) renderBatch();
+      }
       if (!enabled) {
         if (preview) return;
         frame?.remove();
@@ -9492,34 +10145,37 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       }
       if (!host.isConnected) {
         table2.before(host);
-        inbox.classList.remove("reading");
+        inbox2.classList.remove("reading");
       }
       shell.classList.toggle("explorer", isExplorer);
       explorer.rail.hidden = explorer.toolbar.hidden = !isExplorer;
-      title.textContent = isExplorer ? "Stories" : "Story inbox";
+      title.textContent = isExplorer ? section.path === "/ask" ? "Ask HN" : section.path === "/show" ? "Show HN" : section.path === "/jobs" ? "Jobs" : "Stories" : "Story inbox";
       list2.setAttribute("aria-label", isExplorer ? "Story explorer" : "Story inbox");
       if (isExplorer) {
         if (changed) {
-          inbox.classList.remove("reading");
-          inbox.classList.add("list-only");
+          inbox2.classList.remove("reading");
+          inbox2.classList.add("list-only");
         }
         explorer.refresh();
       } else {
         if (changed) {
-          storyRows.classList.remove("story-graph");
-          visible = stories;
-          storyRows.replaceChildren(...stories.map((story) => story.anchor));
-          inbox.classList.remove("list-only");
-          if (frame && !narrow.matches) inbox.classList.add("reading");
+          inbox2.classList.remove("list-only");
+          if (frame && !narrow.matches) inbox2.classList.add("reading");
         }
-        total.textContent = stories.length + " stories";
+        total.textContent = batch.length + " stories";
       }
       custom.replaceSync(settings.inboxCSS);
       splitter.refresh();
       host.style.setProperty("--row-padding", settings.inboxDensity === "compact" ? "7px" : "13px");
-      for (const story of stories) updateFavicon(story.headline, story.url);
-      if (!isExplorer && !narrow.matches && !frame) select(stories.find((story) => active === story.anchor) || stories[0]);
-    };
+      for (const story of batch) updateFavicon(story.headline, story.url);
+      if (!isExplorer && !narrow.matches && !frame && batch.length) select(batch.find((story) => active === story.anchor) || batch[0]);
+    }
+    function pending(url) {
+      opening = url ? "Opening " + (explorerSection(url.pathname)?.label || "feed") + "…" : "";
+      updateTotal();
+      explorer.pending(url);
+    }
+    return { refresh, pending };
   }
 
   // src/hover-reader.ts
@@ -9561,7 +10217,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     }
     return details;
   }
-  function setupCommentPeek() {
+  function setupCommentPeek(signal) {
     if (!["/", "/news"].includes(location.pathname)) return;
     const panel = element("section");
     panel.id = "hnt-comment-peek";
@@ -9639,7 +10295,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       return entry.request;
     }
     let generation = 0;
-    async function show(anchor, storyTitle) {
+    async function show(anchor, storyTitle2) {
       const view = ++generation;
       const threads = [];
       const seen = /* @__PURE__ */ new Set();
@@ -9649,7 +10305,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       let shown = Number(settings.peekCount);
       let busy = false;
       const current = () => active === anchor && generation === view && !panel.hidden;
-      title.textContent = storyTitle;
+      title.textContent = storyTitle2;
       fullThread.href = anchor.href;
       status.textContent = "Loading comments…";
       status.hidden = false;
@@ -9746,36 +10402,40 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       }
       await appendPage();
     }
-    for (const row of document.querySelectorAll("#hnmain tr.athing[id]")) {
-      const anchor = [...row.nextElementSibling?.querySelectorAll(".subtext a[href]") || []].find((a) => /^(?:[\d,]+\s+comments?|discuss)$/i.test(a.textContent.trim()) && a.origin === location.origin && a.pathname === "/item" && new URL(a.href).searchParams.get("id") === row.id);
-      if (!anchor) continue;
-      const storyTitle = row.querySelector(".titleline > a")?.textContent || "Comments";
-      anchors.set(row.id, anchor);
-      const enter = () => {
-        if (!settings.commentPeek || settings.layout !== "classic") return;
-        clearTimeout(closeTimer);
-        if (active === anchor) return;
-        close();
-        active = anchor;
-        openTimer = setTimeout(() => show(anchor, storyTitle), Number(settings.peekDelay));
-      };
-      anchor.addEventListener("pointerenter", (event) => {
-        if (event.pointerType !== "touch") enter();
-      });
-      anchor.addEventListener("pointerleave", leave);
-      anchor.addEventListener("focus", () => {
-        if (anchor.matches(":focus-visible")) enter();
-      });
-      anchor.addEventListener("blur", (event) => {
-        if (!panel.contains(event.relatedTarget)) leave();
-      });
-      anchor.addEventListener("keydown", (event) => {
-        if (event.key === "ArrowDown" && active === anchor && !panel.hidden) {
-          event.preventDefault();
-          fullThread.focus({ preventScroll: true });
-        }
-      });
+    function bindRows(rows) {
+      for (const row of rows) {
+        const anchor = [...row.nextElementSibling?.querySelectorAll(".subtext a[href]") || []].find((a) => /^(?:[\d,]+\s+comments?|discuss)$/i.test(a.textContent.trim()) && a.origin === location.origin && a.pathname === "/item" && new URL(a.href).searchParams.get("id") === row.id);
+        if (!anchor || anchors.get(row.id) === anchor) continue;
+        updateAnchor(anchor);
+        const storyTitle2 = row.querySelector(".titleline > a")?.textContent || "Comments";
+        anchors.set(row.id, anchor);
+        const enter = () => {
+          if (!settings.commentPeek || settings.layout !== "classic") return;
+          clearTimeout(closeTimer);
+          if (active === anchor) return;
+          close();
+          active = anchor;
+          openTimer = setTimeout(() => show(anchor, storyTitle2), Number(settings.peekDelay));
+        };
+        anchor.addEventListener("pointerenter", (event) => {
+          if (event.pointerType !== "touch") enter();
+        });
+        anchor.addEventListener("pointerleave", leave);
+        anchor.addEventListener("focus", () => {
+          if (anchor.matches(":focus-visible")) enter();
+        });
+        anchor.addEventListener("blur", (event) => {
+          if (!panel.contains(event.relatedTarget)) leave();
+        });
+        anchor.addEventListener("keydown", (event) => {
+          if (event.key === "ArrowDown" && active === anchor && !panel.hidden) {
+            event.preventDefault();
+            fullThread.focus({ preventScroll: true });
+          }
+        });
+      }
     }
+    bindRows(document.querySelectorAll("#hnmain tr.athing[id]"));
     panel.addEventListener("pointerenter", () => clearTimeout(closeTimer));
     panel.addEventListener("pointerleave", leave);
     panel.addEventListener("focusin", () => clearTimeout(closeTimer));
@@ -9783,38 +10443,44 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !active) return;
       dismissReader();
-    });
+    }, { signal });
     document.addEventListener("pointerdown", (event) => {
       if (!panel.contains(event.target) && !active?.contains(event.target)) close();
-    });
+    }, { signal });
     window.addEventListener("resize", () => {
       if (active && !panel.hidden) position(active);
-    });
-    function refresh() {
+    }, { signal });
+    signal.addEventListener("abort", () => {
       close();
-      for (const anchor of anchors.values()) {
-        if (settings.commentPeek) {
-          anchor.setAttribute("aria-haspopup", "dialog");
-          anchor.setAttribute("aria-controls", panel.id);
-          anchor.setAttribute("aria-expanded", "false");
-        } else {
-          for (const attr of ["aria-haspopup", "aria-controls", "aria-expanded"]) anchor.removeAttribute(attr);
-        }
+      panel.remove();
+    }, { once: true });
+    function updateAnchor(anchor) {
+      if (settings.commentPeek) {
+        anchor.setAttribute("aria-haspopup", "dialog");
+        anchor.setAttribute("aria-controls", panel.id);
+        anchor.setAttribute("aria-expanded", "false");
+      } else {
+        for (const attr of ["aria-haspopup", "aria-controls", "aria-expanded"]) anchor.removeAttribute(attr);
       }
     }
-    function preview(id, storyTitle) {
+    function refresh() {
+      close();
+      for (const anchor of anchors.values()) updateAnchor(anchor);
+    }
+    function preview(id, storyTitle2) {
       const anchor = anchors.get(id);
       if (!settings.commentPeek || !anchor) return;
       close();
       active = anchor;
-      void show(anchor, storyTitle);
+      void show(anchor, storyTitle2);
       fullThread.focus({ preventScroll: true });
     }
-    return { refresh, preview, close };
+    return { refresh, preview, close, bindRows };
   }
 
   // src/main.ts
-  var refreshInbox;
+  var inbox;
+  var feedNavigation;
   var refreshDiscussionShortcuts;
   var refreshClassic;
   var peek;
@@ -9830,8 +10496,10 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     if (changed("commentPeek", "layout")) peek?.refresh();
     if (changed("classicKeys", "layout")) refreshClassic?.();
     const icons = changed("favicons", "faviconSize", "faviconSource", "faviconBackdrop", "faviconFallback");
-    if (icons || endingPreview && settings.layout === "classic" || changed("layout", "explorerView", "explorerSort", "graphRelation", "inboxKeys", "inboxWidth", "inboxDensity", "inboxCSS")) {
-      refreshInbox?.(preview);
+    const countKey = explorerSection(location.pathname)?.key;
+    if (countKey && changed("explorerCount", countKey, "explorerAskCount", "explorerShowCount", "explorerJobsCount") || icons || endingPreview && settings.layout === "classic" || changed("layout", "classicGuide", "classicGuideCount", "explorerView", "explorerSort", "graphRelation", "inboxKeys", "inboxWidth", "inboxDensity", "inboxCSS")) {
+      if (settings.layout !== "explorer") feedNavigation?.cancel();
+      inbox?.refresh(preview);
     }
     if (changed("layout", "classicKeys", "inboxKeys")) refreshDiscussionShortcuts?.();
     if (icons) renderFavicons();
@@ -9853,11 +10521,26 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     }
     const syncSettings = setupSettings(refreshPage);
     refreshDiscussionShortcuts = setupDiscussionShortcuts();
-    peek = setupCommentPeek();
+    let lifetime = new AbortController();
+    function mountListing(listing2) {
+      const { signal } = lifetime;
+      peek = setupCommentPeek(signal);
+      inbox = setupInbox(listing2, updateReader, signal, (path) => void feedNavigation?.navigate(path), (rows) => peek?.bindRows(rows));
+      refreshClassic = setupClassicShortcuts(listing2, peek, signal);
+    }
     const listing = storyListing();
     if (listing) {
-      refreshInbox = setupInbox(listing, updateReader);
-      refreshClassic = setupClassicShortcuts(listing, peek);
+      feedNavigation = setupFeedNavigation(() => {
+        lifetime.abort();
+        lifetime = new AbortController();
+        mountListing(storyListing());
+        lastRender = void 0;
+        refreshPage(previewActive);
+        window.scrollTo(0, 0);
+      }, (url) => inbox?.pending(url));
+      mountListing(listing);
+    } else {
+      peek = setupCommentPeek(lifetime.signal);
     }
     refreshPage();
     window.addEventListener("storage", (event) => {

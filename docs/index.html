@@ -13,7 +13,7 @@
   <header class="masthead">
     <h1>Hacker News Power Tools</h1>
     <div class="install">
-      <a class="primary" data-install href="releases/1.29.0/hackernews-powertools.user.js">Install userscript v1.29.0</a>
+      <a class="primary" data-install href="releases/1.32.1/hackernews-powertools.user.js">Install userscript v1.32.1</a>
       <span>Requires <a href="https://www.tampermonkey.net/">Tampermonkey</a>.</span>
     </div>
     <nav aria-label="Site">
@@ -29,7 +29,7 @@
 
   <main>
     <div class="intro">
-      <p>Navigate Hacker News with keyboard shortcuts, read in dark mode, or build your own palette in Theme Studio. In a busy discussion, spot replies from the original poster, find the most active threads and commenters, and see the links people shared. Use optional AI to summarize the discussion or ask follow-up questions and trace answers back to the comments.</p>
+      <p>Find active discussions on the classic Hacker News front page, navigate with keyboard shortcuts, or choose your own colors in Theme Studio. In a busy discussion, spot replies from the original poster, find the most active threads and commenters, and see the links people shared. Use optional AI to summarize the discussion or ask follow-up questions and trace answers back to the comments.</p>
     </div>
 
     <section class="examples" aria-labelledby="features">
@@ -39,6 +39,7 @@
           <div class="feature-group">
             <h3>Stories</h3>
             <div>
+              <a href="#discussion-guide">Discussion guide</a>
               <a href="#views">Story inbox</a>
               <a href="#preview">Comment preview</a>
               <a href="#story-explorer">Story explorer</a>
@@ -70,8 +71,12 @@
         </nav>
       </div>
       <div class="screens">
+        <figure id="discussion-guide">
+          <a href="screenshots/classic-discussion-guide.png"><img src="screenshots/classic-discussion-guide.png" width="1520" height="900" fetchpriority="high" alt="The Discussion guide ranks five threads beside the Classic list. A line connects the thread with 909 comments to story 24."></a>
+          <figcaption>On a wide screen, the <b>Discussion guide</b> ranks threads from the stories loaded in Classic. Choose <b>Most discussed</b> for total comments or <b>New and active</b> for comments per hour on stories posted in the last 24 hours. Select a title to read the discussion or its rank to jump to the story. Open <b>Settings → Threads in the discussion guide</b> to change how many appear.</figcaption>
+        </figure>
         <figure id="views">
-          <a href="screenshots/story-inbox.png"><img src="screenshots/story-inbox.png" width="1440" height="900" alt="Portable Markdown selected in the story list, with its nested HN replies in the right pane." fetchpriority="high"></a>
+          <a href="screenshots/story-inbox.png"><img src="screenshots/story-inbox.png" width="1440" height="900" alt="Portable Markdown selected in the story list, with its nested HN replies in the right pane." loading="lazy"></a>
           <figcaption id="settings">After installation, reload <a href="https://news.ycombinator.com/">Hacker News</a> and choose <b>HN settings → Story layout → Story inbox</b>. Select a story to read its comments beside the list. Drag the divider to set the width. The reading pane keeps HN’s reply and collapse controls.</figcaption>
         </figure>
         <figure id="preview">
