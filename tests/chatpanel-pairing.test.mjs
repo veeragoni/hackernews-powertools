@@ -129,7 +129,7 @@ test('a six-digit code still reports itself as a code', async () => {
 test('a cut-off app key spends no gateway attempt', async () => {
   const { calls } = gateway();
   await assert.rejects(pair(tailnet, key.slice(0, -1), new AbortController().signal), /incomplete/);
-  await assert.rejects(pair(tailnet, key + '=', new AbortController().signal), /incomplete/);
+  await assert.rejects(pair(tailnet, 'Bearer cpk_', new AbortController().signal), /incomplete/);
   assert.equal(calls.length, 0);
 });
 
@@ -137,7 +137,7 @@ test('a revoked app key is named as such and does not replace the saved credenti
   const { saved } = gateway();
   saved.set('chatpanel-pairing:' + tailnet, 'previous-fixture');
   fixed(403, { error: { message: 'through the tailnet this route needs an app key', type: 'forbidden' } });
-  await assert.rejects(pair(tailnet, key, new AbortController().signal), /did not accept this app key/);
+  await assert.rejects(pair(tailnet, key, new AbortController().signal), /did not accept this app key\. A key works only with the gateway that made it/);
   assert.equal(saved.get('chatpanel-pairing:' + tailnet), 'previous-fixture');
 });
 
@@ -153,4 +153,13 @@ test('an unpaired model list on a remote gateway says it needs an app key', asyn
   gateway();
   fixed(403, { error: { message: 'through the tailnet this route needs an app key — make one on the gateway', type: 'forbidden' } });
   await assert.rejects(listModels(tailnet, new AbortController().signal), /remote and needs an app key/);
+});
+
+test('an app key is found in whatever was pasted around it', async () => {
+  for (const pasted of ['Bearer ' + key, '"' + key + '"', 'Authorization: Bearer ' + key, 'Key:\n' + key + '\n', '`' + key + '`.']) {
+    const { calls } = gateway();
+    assert.equal(await pair(tailnet, pasted, new AbortController().signal), 'key', pasted);
+    assert.equal(calls[0].headers.Authorization, 'Bearer ' + key, pasted);
+    assert.equal(await pairedToken(tailnet), key, pasted);
+  }
 });

@@ -66,7 +66,7 @@ function accessError(path: string, response: unknown, token?: string) {
     return 'ChatPanel rejected the pairing code. Generate a fresh code on the gateway host and try again. ' + useAppKey;
   }
   if (path === '/whoami') return 'The code was accepted, but the gateway could not verify the browser credential.';
-  if (isAppKey(token)) return 'The gateway did not accept this app key. It may have been revoked; make a new one under Your apps and select Pair browser.';
+  if (isAppKey(token)) return 'The gateway did not accept this app key. A key works only with the gateway that made it: set Gateway URL to the SDK address shown beside it on Your apps, or make a new key there and select Pair browser.';
   if (typeof error === 'object' && error?.code === 'agent_lane_token_required') {
     return token ? 'The gateway rejected the saved pairing. Select Pair browser and enter a fresh CLI code.' :
       'This agent requires pairing. Run chatpanel-gateway pair and paste the displayed code into Pair browser.';
@@ -153,8 +153,10 @@ export function pairedToken(gateway: string) { return GM.getValue(pairingKey(gat
 export function forgetPairing(gateway: string) { return GM.deleteValue(pairingKey(gateway)); }
 /** Pair this browser with a six-digit CLI code (a gateway on this computer) or an app key (a remote one): 'code' | 'key'. */
 export async function pair(gateway: string, input: string, signal: AbortSignal) {
-  const key = input.trim();
-  if (key.startsWith('cpk_')) {
+  // The key wherever it sits in what was pasted: bare, quoted, after "Bearer", a label or a line break.
+  const found = input.match(/cpk_[A-Za-z0-9_-]*/);
+  if (found) {
+    const key = found[0];
     if (!appKey.test(key)) throw new Error('That app key looks incomplete. Copy the whole cpk_… key from Your apps.');
     // The key is the credential itself: check it opens the model list, then keep it like a paired token.
     await request<{ data?: unknown }>(gateway, '/v1/models', signal, undefined, key);

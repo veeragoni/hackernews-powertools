@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.34.0
+// @version      1.34.1
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -1451,7 +1451,7 @@
       return "ChatPanel rejected the pairing code. Generate a fresh code on the gateway host and try again. " + useAppKey;
     }
     if (path === "/whoami") return "The code was accepted, but the gateway could not verify the browser credential.";
-    if (isAppKey(token)) return "The gateway did not accept this app key. It may have been revoked; make a new one under Your apps and select Pair browser.";
+    if (isAppKey(token)) return "The gateway did not accept this app key. A key works only with the gateway that made it: set Gateway URL to the SDK address shown beside it on Your apps, or make a new key there and select Pair browser.";
     if (typeof error2 === "object" && error2?.code === "agent_lane_token_required") {
       return token ? "The gateway rejected the saved pairing. Select Pair browser and enter a fresh CLI code." : "This agent requires pairing. Run chatpanel-gateway pair and paste the displayed code into Pair browser.";
     }
@@ -1533,8 +1533,9 @@
     return GM.deleteValue(pairingKey(gateway));
   }
   async function pair(gateway, input, signal) {
-    const key = input.trim();
-    if (key.startsWith("cpk_")) {
+    const found = input.match(/cpk_[A-Za-z0-9_-]*/);
+    if (found) {
+      const key = found[0];
       if (!appKey.test(key)) throw new Error("That app key looks incomplete. Copy the whole cpk_… key from Your apps.");
       await request(gateway, "/v1/models", signal, void 0, key);
       signal.throwIfAborted();
