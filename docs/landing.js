@@ -34,6 +34,31 @@ document.addEventListener('DOMContentLoaded', () => {
   const nav = document.getElementById('examples-nav');
   const links = Array.from(nav.querySelectorAll('a'));
   const screens = document.querySelector('.screens');
+  const viewer = document.getElementById('screenshot-viewer');
+  if (typeof viewer.showModal === 'function') {
+    const preview = viewer.querySelector('img');
+    let opener;
+    for (const link of screens.querySelectorAll('a[href^="screenshots/"]')) {
+      link.setAttribute('aria-haspopup', 'dialog');
+      link.addEventListener('click', event => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        opener = link;
+        preview.alt = link.querySelector('img')?.alt || link.textContent.trim();
+        preview.src = link.href;
+        viewer.showModal();
+      });
+    }
+    let pressedBackdrop = false;
+    viewer.addEventListener('pointerdown', event => { pressedBackdrop = event.target === viewer; });
+    viewer.addEventListener('click', event => {
+      if (pressedBackdrop && event.target === viewer) viewer.close();
+    });
+    viewer.addEventListener('close', () => {
+      opener?.focus({ preventScroll: true });
+      opener = undefined;
+    });
+  }
   const picker = document.createElement('select');
   picker.setAttribute('aria-labelledby', 'features');
   for (const group of nav.querySelectorAll('.feature-group')) {

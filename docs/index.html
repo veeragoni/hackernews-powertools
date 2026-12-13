@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Enhance Hacker News with keyboard shortcuts, custom themes, original-poster highlights, thread and commenter rankings, shared links, and optional AI summaries and Q&amp;A.">
   <title>Hacker News Power Tools</title>
-  <script src="landing.js?v=5"></script>
-  <link rel="stylesheet" href="landing.css?v=7">
+  <script src="landing.js?v=6"></script>
+  <link rel="stylesheet" href="landing.css?v=8">
 </head>
 <body>
   <header class="masthead">
@@ -167,6 +167,12 @@
       </div>
     </section>
   </main>
+  <dialog id="screenshot-viewer" aria-label="Screenshot preview">
+    <div class="viewer-content">
+      <form method="dialog"><button autofocus>Close</button></form>
+      <img alt="">
+    </div>
+  </dialog>
   <footer>
     <a href="https://github.com/veeragoni/hackernews-powertools#readme">Full settings and keyboard guide</a>
     <p>A passion project from <a href="https://heychap.net/?ref=hackernews-powertools" target="_blank" rel="noopener">HeyChap</a></p>

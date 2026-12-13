@@ -53,6 +53,16 @@ select { font: inherit; color: var(--ink); background: var(--surface); border: 1
 .screens:not([data-enhanced]) > * + * { margin-top: 24px; }
 .screens figure > a { display: block; width: fit-content; max-width: 100%; cursor: zoom-in; }
 .screens img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
+#screenshot-viewer {
+  max-width: calc(100% - 32px); max-height: calc(100dvh - 32px); padding: 0;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
+}
+#screenshot-viewer::backdrop { background: rgb(0 0 0 / 72%); }
+.viewer-content { padding: 8px; }
+.viewer-content form { display: flex; justify-content: flex-end; margin: 0 0 6px; }
+.viewer-content button { font: inherit; cursor: pointer; padding: 4px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); }
+.viewer-content img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 100px); margin: auto; object-fit: contain; }
+html:has(#screenshot-viewer[open]) { overflow: hidden; }
 figcaption { margin-top: 8px; color: var(--muted); font-size: .9375rem; }
 kbd { font: .86em ui-monospace, monospace; padding: 1px 4px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); }
 .key-guide { max-width: 64ch; }
