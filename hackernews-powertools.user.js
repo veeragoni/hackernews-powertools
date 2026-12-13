@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.26.0
+// @version      1.29.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -427,46 +427,95 @@
   background: var(--hnt-op-bg);
 }
 
-#hnmain :is(#hnt-settings-button, #hnt-classic-shortcuts, .hnt-discussion-shortcuts button) {
+#hnmain .pagetop :is(#hnt-settings-button, #hnt-classic-shortcuts, .hnt-discussion-shortcuts button) {
   margin-inline-start: .55em;
-  padding: .15em .45em;
-  border: 1px solid #482c1d;
-  border-radius: 4px;
-  background: #fff5e4;
-  color: #181818;
-  font: bold 11px Verdana, sans-serif;
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
 }
 
 #hnt-settings {
   box-sizing: border-box;
-  width: min(610px, calc(100vw - 24px));
-  max-height: calc(100dvh - 28px);
+  width: min(1240px, calc(100vw - 32px));
+  overflow: hidden;
+  height: calc(100dvh - 28px);
+  max-height: none;
   padding: 0;
   border: 1px solid var(--hnt-border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--hnt-panel);
   color: var(--hnt-text);
-  box-shadow: 0 16px 48px #0005;
+
   font: 14px/1.5 Verdana, sans-serif;
 }
 
 #hnt-settings::backdrop { background: #0009; }
-#hnt-settings form { margin: 0; }
+#hnt-settings form {
+  display: flex; flex-direction: column; margin: 0;
+  height: 100%;
+}
+#hnt-settings .hnt-settings-workspace {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr);
+  flex: 1; min-height: 0; border-block-start: 1px solid var(--hnt-border);
+}
+#hnt-settings .hnt-settings-workspace > nav {
+  display: flex; flex-direction: column; gap: 2px; overflow: auto;
+  padding: 12px 8px; border-inline-end: 1px solid var(--hnt-border);
+}
+#hnt-settings nav button {
+  text-align: start; padding: 9px 12px; border: 0; background: transparent;
+}
+#hnt-settings nav button:hover { text-decoration: underline; }
+#hnt-settings nav [aria-current] { background: var(--hnt-control); color: var(--hnt-focus); font-weight: bold; }
+#hnt-settings .hnt-section-picker { display: none; }
+#hnt-settings .hnt-settings-pages { overflow: auto; overscroll-behavior: contain; padding: 16px 24px 20px; }
+#hnt-settings .hnt-settings-pages section[hidden] { display: none; }
+#hnt-settings .hnt-settings-pages h3 { color: inherit; margin: 0 0 12px; font: bold 18px/1.3 system-ui, sans-serif; }
+#hnt-settings .hnt-settings-pages > section > label { max-width: 640px; }
+#hnt-settings .hnt-settings-pages > section:has(> fieldset) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; align-items: start;
+}
+#hnt-settings .hnt-settings-pages section > h3 { grid-column: 1 / -1; }
+#hnt-settings .hnt-settings-pages section > fieldset { margin: 0; }
+#hnt-settings .hnt-palette-colors {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 24px; margin-block: 8px;
+}
+@media (max-width: 700px) {
+  #hnt-settings .hnt-settings-workspace { display: flex; flex-direction: column; }
+  #hnt-settings .hnt-settings-workspace > nav { display: none; }
+  #hnt-settings .hnt-section-picker { display: block; flex: none; max-width: none; margin: 8px 12px; }
+  #hnt-settings .hnt-settings-pages { padding: 8px 12px 16px; }
+}
 #hnt-settings header {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px;
-  padding: 16px 18px 4px;
+  padding: 16px 18px;
 }
-#hnt-settings header a { color: var(--hnt-focus); font-size: 13px; text-decoration: underline; }
+#hnt-settings.hnt-view-page {
+  inset: auto 12px 12px auto;
+  margin: 0;
+  width: max-content;
+  height: auto;
+}
+#hnt-settings.hnt-view-page::backdrop { background: transparent; }
+#hnt-settings.hnt-view-page form { height: auto; }
+#hnt-settings.hnt-view-page form > :not(header),
+#hnt-settings.hnt-view-page header a { display: none; }
+#hnt-settings.hnt-view-page header { align-items: center; padding: 6px 10px; }
+#hnt-settings header a { margin-inline-start: auto; color: var(--hnt-focus); font-size: 13px; text-decoration: underline; }
 #hnt-settings h2 { margin: 0; font-size: 20px; color: inherit; }
 #hnt-settings fieldset {
   min-width: 0;
-  margin: 12px 18px;
+  margin: 8px 0;
   padding: 6px 12px 10px;
   border: 1px solid var(--hnt-border);
   border-radius: 6px;
 }
-#hnt-settings fieldset fieldset { margin: 8px 0; }
 #hnt-settings legend { padding: 0 5px; font-weight: bold; }
 #hnt-settings label {
   display: flex;
@@ -475,7 +524,9 @@
   gap: 8px;
   padding: 5px 0;
 }
-#hnt-settings select { max-width: 60%; }
+#hnt-settings label:has(> select) { flex-direction: column; align-items: stretch; gap: 3px; }
+#hnt-settings label > select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+#hnt-settings .hnt-settings-pages > section > label:has(> select) { max-width: 440px; }
 #hnt-settings :is(button, select) {
   padding: 5px 8px;
   border: 1px solid var(--hnt-border);
@@ -492,8 +543,7 @@
   font-weight: bold;
 }
 #hnt-settings footer {
-  position: sticky;
-  bottom: 0;
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -502,6 +552,7 @@
   border-top: 1px solid var(--hnt-border);
   background: var(--hnt-panel);
 }
+#hnt-settings footer button:first-child { margin-inline-end: auto; }
 #hnt-settings [role="status"] { margin: 0 18px 8px; }
 
 #hnt-comment-peek {
@@ -516,11 +567,10 @@
   box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--hnt-border);
-  border-top: 3px solid var(--hnt-palette-header, #ff6600);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--hnt-panel);
   color: var(--hnt-text);
-  box-shadow: 0 16px 64px #0006;
+  box-shadow: 0 2px 8px #0001;
   text-align: left;
   font: 14px/1.5 Verdana, sans-serif;
   overflow-wrap: anywhere;
@@ -596,11 +646,9 @@
 }
 
 #hn-tools-panel {
-  margin: 12px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--hnt-border);
-  border-radius: 6px;
-  background: var(--hnt-panel);
+  margin: 8px 0;
+  padding: 0;
+  border-block: 1px solid var(--hnt-border);
   color: var(--hnt-text);
   font-size: 13px;
   line-height: 1.5;
@@ -608,6 +656,9 @@
 #hn-tools-panel summary { cursor: pointer; font-weight: bold; }
 #hn-tools-panel a { text-decoration: underline; }
 #hn-tools-panel { container: hn-tools / inline-size; }
+#hn-tools-panel > summary { width: fit-content; padding: 7px 4px; }
+#hn-tools-panel > .hnt-tools-workspace { padding: 0 8px 12px; }
+#hn-tools-panel .hnt-tools-overview > p:first-child { margin: 4px 0 8px; color: var(--hnt-muted); }
 #hn-tools-panel .hnt-tools-overview > details { margin-block-start: 8px; }
 .hnt-tools-overview { min-width: 0; overflow-wrap: anywhere; }
 #hnt-thread-chat { min-width: 0; margin-top: 10px; border: 1px solid var(--hnt-border); border-radius: 9px; background: var(--hnt-control); color: var(--hnt-text); }
@@ -662,7 +713,7 @@
 #hnt-thread-chat .hnt-chat-transcript { max-height: 55vh; overflow-y: auto; }
 #hnt-thread-chat .hnt-streaming { white-space: pre-wrap; }
 #hnt-thread-chat article + article { margin-top: 14px; }
-#hnt-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
+#hn-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
 #hn-tools-panel .hnt-shared-links li { margin-block: 5px; }
 #hn-discussion-tools ol { margin-top: 4px; }
 #hn-discussion-tools .hnt-timeline-controls { margin: 6px 0; }
@@ -808,6 +859,19 @@
 #hnt-settings .hnt-chat-controls + p:empty { display: none; }
 #hnt-thread-summary .hnt-ai-action:not([hidden]) { display: inline-flex; gap: 6px; align-items: center; padding: 4px 8px; }
 #hnt-thread-summary .hnt-ai-action svg { flex: none; }
+
+@media (max-width: 480px) {
+  #hnt-settings { width: calc(100vw - 12px); max-width: calc(100vw - 12px); }
+  #hnt-settings .hnt-settings-pages { padding-inline: 8px; }
+  #hnt-settings fieldset { padding-inline: 8px; }
+  #hnt-settings label:has(> :is(select, textarea, input:not([type="checkbox"], [type="color"]))) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  #hnt-settings label > :is(select, textarea) { width: 100%; max-width: 100%; }
+  #hnt-settings .hnt-theme-color-row label { flex-direction: row; align-items: center; }
+}
 `;
 
   // src/shortcut-help.css
@@ -916,7 +980,7 @@
         }
         localStorage.setItem(prefix + key, JSON.stringify(normalizeSettings(readDraft())));
         list2(key);
-        message.textContent = "Saved “" + key + "” with the settings shown below.";
+        message.textContent = "Saved “" + key + "” with the current settings.";
       } catch {
         message.textContent = "Browser storage could not save this profile.";
       }
@@ -1184,6 +1248,15 @@
   }
 
   // src/chatpanel-settings.ts
+  function openAISettings() {
+    document.querySelector("#hnt-settings-button")?.click();
+    const model = document.querySelector("#hnt-chatpanel-model");
+    const section = model?.closest("section");
+    if (!section || !model) return;
+    document.querySelector(`#hnt-settings button[aria-controls="${section.id}"]`)?.click();
+    if (model.matches(":enabled")) model.focus();
+    else section.querySelector("select:not(:disabled)")?.focus();
+  }
   function chatPanelSettings(parent, dialog) {
     const group = element("fieldset");
     group.append(element("legend", "ChatPanel"));
@@ -1296,7 +1369,7 @@
   }
 
   // src/theme-studio.ts
-  function themeStudio(container, theme, accent) {
+  function themeStudio(container, theme, accent, onPaletteChange) {
     const slot = element("select");
     slot.add(new Option("Light", "light"));
     slot.add(new Option("Dark", "dark"));
@@ -1328,6 +1401,9 @@
     auto.type = "button";
     container.append(auto);
     const inputs = /* @__PURE__ */ new Map();
+    const colors = element("div");
+    colors.className = "hnt-palette-colors";
+    container.append(colors);
     for (const key of roles) {
       const text2 = colorRoles[key];
       const hex = element("input");
@@ -1343,7 +1419,7 @@
       const label = element("label", text2);
       label.append(hex);
       row.append(label, swatch);
-      container.append(row);
+      colors.append(row);
       inputs.set(key, { hex, swatch });
       hex.addEventListener("input", () => {
         const value = hex.value.trim();
@@ -1436,6 +1512,7 @@
       palettes[slot.value === "dark" ? "dark" : "light"] = autoMatch(currentPalette());
       updateSelector("assigned");
       showPalette();
+      onPaletteChange();
     });
     saveNamed.addEventListener("click", () => {
       const key = name.value.trim();
@@ -1450,6 +1527,7 @@
       palettes[slot.value === "dark" ? "dark" : "light"] = palette;
       updateSelector(`saved:${key}`);
       name.value = "";
+      onPaletteChange();
       message.textContent = "Theme added. Select Save changes to keep it.";
     });
     return {
@@ -1479,6 +1557,22 @@
     const dialog = element("dialog");
     dialog.id = "hnt-settings";
     dialog.setAttribute("aria-labelledby", "hnt-settings-title");
+    dialog.setAttribute("closedby", "any");
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      let outside2 = function(event) {
+        const { left, right, top, bottom } = dialog.getBoundingClientRect();
+        return event.target === dialog && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom);
+      };
+      var outside = outside2;
+      let startedOutside = false;
+      dialog.addEventListener("pointerdown", (event) => {
+        startedOutside = outside2(event);
+      });
+      dialog.addEventListener("click", (event) => {
+        if (startedOutside && outside2(event)) dialog.close();
+        startedOutside = false;
+      });
+    }
     const form = element("form");
     const heading2 = element("h2", "HN settings");
     heading2.id = "hnt-settings-title";
@@ -1486,8 +1580,38 @@
     const contribute = link("Contribute on GitHub ↗", "https://github.com/veeragoni/hackernews-powertools");
     contribute.target = "_blank";
     contribute.rel = "noopener";
-    intro.append(heading2, contribute);
-    form.append(intro);
+    const viewPage = element("button", "View page");
+    viewPage.type = "button";
+    function showControls(visible) {
+      dialog.classList.toggle("hnt-view-page", !visible);
+      viewPage.textContent = visible ? "View page" : "Back to settings";
+      viewPage.setAttribute("aria-expanded", String(visible));
+    }
+    viewPage.addEventListener("click", () => showControls(dialog.classList.contains("hnt-view-page")));
+    intro.append(heading2, contribute, viewPage);
+    const workspace = element("div");
+    workspace.className = "hnt-settings-workspace";
+    workspace.id = "hnt-settings-workspace";
+    viewPage.setAttribute("aria-controls", workspace.id);
+    const navigation = element("nav");
+    navigation.setAttribute("aria-label", "Settings sections");
+    const picker = element("select");
+    picker.className = "hnt-section-picker";
+    picker.setAttribute("aria-label", "Settings section");
+    const pages = element("div");
+    pages.className = "hnt-settings-pages";
+    workspace.append(navigation, picker, pages);
+    form.append(intro, workspace);
+    function selectSection(id) {
+      for (const page of pages.children) page.hidden = page.id !== id;
+      for (const button of navigation.querySelectorAll("button")) {
+        if (button.getAttribute("aria-controls") === id) button.setAttribute("aria-current", "true");
+        else button.removeAttribute("aria-current");
+      }
+      picker.value = id;
+      pages.scrollTop = 0;
+    }
+    picker.addEventListener("change", () => selectSection(picker.value));
     const fields = /* @__PURE__ */ new Map();
     function group(parent, title) {
       const fieldset = element("fieldset");
@@ -1507,18 +1631,36 @@
       parent.append(row);
       fields.set(key, control);
     }
-    const profiles = group(form, "Profiles");
-    const appearance = group(form, "Appearance and reading");
+    function section(title) {
+      const page = element("section");
+      page.id = "hnt-section-" + title.toLowerCase().replaceAll(" ", "-");
+      const label = element("h3", title);
+      label.id = page.id + "-title";
+      page.setAttribute("aria-labelledby", label.id);
+      page.append(label);
+      pages.append(page);
+      const button = element("button", title);
+      button.type = "button";
+      button.setAttribute("aria-controls", page.id);
+      button.addEventListener("click", () => selectSection(page.id));
+      navigation.append(button);
+      picker.add(new Option(title, page.id));
+      return page;
+    }
+    const appearance = section("Appearance and reading");
     addField(appearance, "theme", "Theme", choices.theme);
     addField(appearance, "accent", "Default header accent", choices.accent);
     addField(appearance, "focus", "Focus Reading");
     addField(appearance, "touch", "Larger vote and collapse targets on touch screens");
-    const layout = group(form, "Story layout");
-    addField(layout, "layout", "Story list view", choices.layout);
-    addField(layout, "classicKeys", "Enable classic keyboard shortcuts");
-    addField(layout, "explorerView", "Explorer default view", choices.explorerView);
-    addField(layout, "graphRelation", "Default graph grouping", choices.graphRelation);
-    addField(layout, "explorerSort", "Explorer default sort", choices.explorerSort);
+    const layout = section("Story layout");
+    const listOptions = group(layout, "Story list");
+    addField(listOptions, "layout", "Story list view", choices.layout);
+    addField(listOptions, "classicKeys", "Enable classic keyboard shortcuts");
+    const explorerOptions = group(layout, "Story explorer");
+    addField(explorerOptions, "explorerView", "Explorer default view", choices.explorerView);
+    addField(explorerOptions, "graphRelation", "Default graph grouping", choices.graphRelation);
+    addField(explorerOptions, "explorerSort", "Explorer default sort", choices.explorerSort);
+    const inboxOptions = group(layout, "Story inbox");
     const width = element("input");
     width.type = "number";
     width.min = String(inboxWidthRange.min);
@@ -1526,54 +1668,58 @@
     width.required = true;
     const widthLabel = element("label", "Inbox list width (%)");
     widthLabel.append(width);
-    layout.append(widthLabel);
+    inboxOptions.append(widthLabel);
     fields.set("inboxWidth", width);
-    addField(layout, "inboxDensity", "Inbox row spacing", choices.inboxDensity);
-    addField(layout, "inboxKeys", "Enable inbox keyboard shortcuts");
+    addField(inboxOptions, "inboxDensity", "Inbox row spacing", choices.inboxDensity);
+    addField(inboxOptions, "inboxKeys", "Enable inbox keyboard shortcuts");
     const css = element("textarea");
     css.rows = 4;
     css.spellcheck = false;
     css.placeholder = ".story-title { font-family: Georgia, serif; }";
     const cssLabel = element("label", "Custom inbox CSS");
     cssLabel.append(css);
-    layout.append(cssLabel);
+    inboxOptions.append(cssLabel);
     fields.set("inboxCSS", css);
-    const stories = group(form, "Story links");
-    addField(stories, "favicons", "Show website favicons beside story titles");
-    addField(stories, "faviconSize", "Favicon size", choices.faviconSize);
-    addField(stories, "faviconBackdrop", "Favicon backdrop", choices.faviconBackdrop);
-    addField(stories, "faviconSource", "Load favicons from", choices.faviconSource);
-    addField(stories, "faviconFallback", "Try the other provider for missing favicons");
-    addField(stories, "commentPeek", "Preview comments on front-page links");
-    addField(stories, "peekDelay", "Hover delay", choices.peekDelay);
-    addField(stories, "peekOrder", "Preview thread order", choices.peekOrder);
-    addField(stories, "peekCount", "Threads shown initially", choices.peekCount);
-    addField(stories, "peekLength", "Comment length", choices.peekLength);
-    addField(stories, "readerWidth", "Maximum reader width", choices.readerWidth);
-    addField(stories, "readerSize", "Reader text size", choices.readerSize);
-    addField(stories, "peekAutoClose", "Close when the pointer leaves the preview");
-    const studio = themeStudio(group(form, "Theme Studio"), fields.get("theme"), fields.get("accent"));
-    const authors = group(form, "Authors");
+    const stories = section("Story links");
+    const iconOptions = group(stories, "Website icons");
+    addField(iconOptions, "favicons", "Show website favicons beside story titles");
+    addField(iconOptions, "faviconSize", "Favicon size", choices.faviconSize);
+    addField(iconOptions, "faviconBackdrop", "Favicon backdrop", choices.faviconBackdrop);
+    addField(iconOptions, "faviconSource", "Load favicons from", choices.faviconSource);
+    addField(iconOptions, "faviconFallback", "Try the other provider for missing favicons");
+    const peekOptions = group(stories, "Comment preview");
+    addField(peekOptions, "commentPeek", "Preview comments on front-page links");
+    addField(peekOptions, "peekDelay", "Hover delay", choices.peekDelay);
+    addField(peekOptions, "peekOrder", "Preview thread order", choices.peekOrder);
+    addField(peekOptions, "peekCount", "Threads shown initially", choices.peekCount);
+    addField(peekOptions, "peekLength", "Comment length", choices.peekLength);
+    addField(peekOptions, "readerWidth", "Maximum reader width", choices.readerWidth);
+    addField(peekOptions, "readerSize", "Reader text size", choices.readerSize);
+    addField(peekOptions, "peekAutoClose", "Close when the pointer leaves the preview");
+    const studio = themeStudio(section("Theme Studio"), fields.get("theme"), fields.get("accent"), previewChanges);
+    const authors = section("Authors");
     addField(authors, "highlightOP", "Highlight the original poster");
     addField(authors, "muteGreenNames", "Use the normal link color for green usernames");
-    const tools = group(form, "Hacker News tools");
-    addField(tools, "discussion", "Show the Discussion Tools panel");
-    addField(tools, "threadSummary", "Show thread summary");
-    addField(tools, "threadChat", "Show discussion chat");
-    addField(tools, "rememberThreadChat", "Remember chat for each discussion");
-    addField(tools, "chatEnterToSend", "Press Enter to send chat messages");
-    addField(tools, "streamChat", "Stream discussion chat replies");
-    addField(tools, "threadChatLayout", "Discussion chat layout", choices.threadChatLayout);
-    addField(tools, "summaryMode", "AI provider", choices.summaryMode);
+    const tools = section("Hacker News tools");
+    const panelOptions = group(tools, "Panels");
+    addField(panelOptions, "discussion", "Show the Discussion Tools panel");
+    addField(panelOptions, "threadSummary", "Show thread summary");
+    addField(panelOptions, "threadChat", "Show discussion chat");
+    const aiOptions = group(tools, "Summary and chat");
+    addField(aiOptions, "rememberThreadChat", "Remember chat for each discussion");
+    addField(aiOptions, "chatEnterToSend", "Press Enter to send chat messages");
+    addField(aiOptions, "streamChat", "Stream discussion chat replies");
+    addField(aiOptions, "threadChatLayout", "Discussion chat layout", choices.threadChatLayout);
+    addField(aiOptions, "summaryMode", "AI provider", choices.summaryMode);
     const chatPanel = chatPanelSettings(tools, dialog);
     fields.set("chatPanelGateway", chatPanel.gateway);
     fields.set("chatPanelModel", chatPanel.model);
-    addField(tools, "summaryLength", "AI summary length", choices.summaryLength);
-    addField(tools, "sharedLinks", "Show shared links");
-    addField(tools, "sharedLinksNewTab", "Open shared links and mentions in a new tab");
-    addField(tools, "participantCount", "Show the distinct participant count");
-    const toolOptions = group(tools, "Panel options");
-    addField(toolOptions, "discussionOpen", "Start with the panel expanded");
+    addField(aiOptions, "summaryLength", "AI summary length", choices.summaryLength);
+    addField(panelOptions, "sharedLinks", "Show shared links");
+    addField(panelOptions, "sharedLinksNewTab", "Open shared links and mentions in a new tab");
+    addField(panelOptions, "participantCount", "Show the distinct participant count");
+    addField(panelOptions, "discussionOpen", "Start with Hacker News tools expanded");
+    const toolOptions = group(tools, "Rankings and timeline");
     addField(toolOptions, "users", "Show commenter rankings");
     addField(toolOptions, "threads", "Show thread rankings");
     addField(toolOptions, "timeline", "Show the timeline");
@@ -1586,6 +1732,8 @@
     const timelineOptions = group(toolOptions, "Timeline");
     addField(timelineOptions, "timelineSort", "Sort by", choices.timelineSort);
     addField(timelineOptions, "timelineOpen", "Start with the timeline expanded");
+    const profiles = section("Profiles");
+    selectSection(appearance.id);
     const status = element("p");
     status.setAttribute("role", "status");
     status.hidden = true;
@@ -1634,41 +1782,92 @@
       updateDisabledFields();
       studio.fill(values);
     }
-    function readDraft() {
+    function readDraft(preview = false) {
       const draft = {};
       for (const [key, control] of fields) {
+        if (preview && !control.validity.valid) {
+          draft[key] = settings[key];
+          continue;
+        }
         draft[key] = control instanceof HTMLInputElement && control.type === "checkbox" ? control.checked : control.value;
       }
       return normalizeSettings({ ...draft, ...studio.read() });
+    }
+    let baseline;
+    let previewing = false;
+    function apply(values, preview = false) {
+      if (JSON.stringify(values) === JSON.stringify(settings) && (!previewing || preview)) return;
+      previewing = preview;
+      setSettings(values);
+      refreshPage2(preview);
+    }
+    function previewChanges() {
+      if (dialog.open && baseline) apply({ ...readDraft(true), profileName: baseline.profileName }, true);
     }
     const refreshProfiles = setupProfiles(profiles, readDraft, (values, key) => {
       fill(values);
       saveSettings(values, key);
     });
     opener.addEventListener("click", () => {
+      if (dialog.open) return;
+      if (baseline) apply(baseline);
+      baseline = settings;
+      showControls(true);
       fill(settings);
       refreshProfiles(settings);
       dialog.showModal();
-      profiles.querySelector("select")?.focus();
+      if (picker.getClientRects().length) picker.focus();
+      else navigation.querySelector("[aria-current]")?.focus();
     });
-    form.addEventListener("change", updateDisabledFields);
+    form.addEventListener("invalid", (event) => {
+      if (event.target !== form.querySelector("input:invalid, select:invalid, textarea:invalid")) return;
+      const section2 = event.target.closest("section");
+      if (section2?.hidden) selectSection(section2.id);
+    }, true);
+    form.addEventListener("input", previewChanges);
+    form.addEventListener("change", () => {
+      updateDisabledFields();
+      previewChanges();
+    });
+    dialog.addEventListener("close", () => {
+      if (dialog.open || !baseline) return;
+      apply(baseline);
+      baseline = void 0;
+    });
     cancel.addEventListener("click", () => dialog.close());
-    reset.addEventListener("click", () => fill(normalizeSettings(defaults)));
+    reset.addEventListener("click", () => {
+      fill(normalizeSettings(defaults));
+      previewChanges();
+    });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       saveSettings(readDraft());
     });
     function saveSettings(draft, profileName = settings.profileName) {
-      setSettings({ ...draft, profileName });
-      refreshPage2();
+      const values = { ...draft, profileName };
       try {
-        localStorage.setItem(storageKey, JSON.stringify(settings));
-        dialog.close();
+        localStorage.setItem(storageKey, JSON.stringify(values));
       } catch {
-        status.textContent = "Applied to this page. Browser storage was unavailable, so the changes could not be saved.";
+        apply(values, true);
+        status.textContent = "Browser storage is unavailable. Your changes are still in preview.";
         status.hidden = false;
+        return;
       }
+      apply(values);
+      baseline = void 0;
+      dialog.close();
     }
+    return (latest) => {
+      if (!dialog.open || !baseline) {
+        baseline = void 0;
+        apply(latest);
+        return;
+      }
+      const edits = Object.entries(readDraft(true)).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(baseline[key]));
+      baseline = latest;
+      fill({ ...latest, ...Object.fromEntries(edits) });
+      previewChanges();
+    };
   }
 
   // src/chat-history.ts
@@ -7330,7 +7529,7 @@
   function addThreadChat(tools, readThread, readSummary) {
     const section = element("details");
     section.id = "hnt-thread-chat";
-    section.open = settings.threadChatLayout === "split";
+    section.open = settings.discussionOpen && settings.threadChatLayout === "split";
     const log = element("div");
     log.className = "hnt-chat-transcript";
     log.setAttribute("role", "log");
@@ -7465,10 +7664,7 @@
       sync();
     });
     question.addEventListener("input", sync);
-    setup.addEventListener("click", () => {
-      document.querySelector("#hnt-settings-button")?.click();
-      document.querySelector("#hnt-chatpanel-model:not(:disabled)")?.focus();
-    });
+    setup.addEventListener("click", openAISettings);
     clear.addEventListener("click", () => {
       if (store) {
         try {
@@ -7648,10 +7844,7 @@
     const setup = element("button", "Open AI settings");
     setup.type = "button";
     setup.hidden = !!model;
-    setup.addEventListener("click", () => {
-      document.querySelector("#hnt-settings-button")?.click();
-      document.querySelector("#hnt-chatpanel-model")?.focus();
-    });
+    setup.addEventListener("click", openAISettings);
     const output = element("div");
     output.className = "hnt-summary-output";
     section.append(status, button, setup, output);
@@ -7925,9 +8118,9 @@
       const items = document.createDocumentFragment();
       for (const [href, { firstComment, comments }] of shared) {
         const item = element("li");
-        const countText = comments.size === 1 ? "1 comment" : `${comments.size} comments`;
+        const mentionLabel = comments.size === 1 ? "Source comment" : `First of ${comments.size} comments`;
         const url = link(href, href);
-        const mention = link("View a mention", `/item?id=${firstComment}`);
+        const mention = link(mentionLabel, `/item?id=${firstComment}`);
         if (settings.sharedLinksNewTab) {
           for (const anchor of [url, mention]) {
             anchor.target = "_blank";
@@ -7936,7 +8129,7 @@
         } else if (url.origin !== location.origin && window !== window.top) {
           url.target = "_top";
         }
-        item.append(url, ` · ${countText} · `, mention);
+        item.append(url, " · ", mention);
         items.append(item);
       }
       if (!shared.size) items.append(element("li", "No shared links found in comments."));
@@ -8015,29 +8208,77 @@
       status.textContent = partial ? "Some comment pages could not be included. The totals are partial." : "";
       renderOverview(partial);
     }
-    queueMicrotask(() => {
-      void loadPages();
+    const panel = workspace.closest("details");
+    if (panel.open) void loadPages();
+    else panel.addEventListener("toggle", () => {
+      if (panel.open) void loadPages();
     });
   }
   var previousRenderKey = "";
-  function renderDiscussion() {
+  var originalPanel;
+  function renderDiscussion(preview = false) {
     if (location.pathname !== "/item") return;
     const main = document.querySelector("#hnmain");
     if (!main) return;
-    const existing = document.getElementById("hn-tools-panel");
-    const { threadChatLayout, ...otherSettings } = settings;
-    const renderKey = JSON.stringify([location.href, otherSettings]);
-    if (existing && existing.dataset.chatLayout !== threadChatLayout && previousRenderKey === renderKey) {
+    let existing = document.getElementById("hn-tools-panel");
+    const { threadChatLayout } = settings;
+    const renderKey = JSON.stringify([
+      location.href,
+      settings.highlightOP,
+      settings.discussion,
+      settings.discussionOpen,
+      settings.threadSummary,
+      settings.summaryMode,
+      settings.summaryLength,
+      settings.threadChat,
+      settings.rememberThreadChat,
+      settings.chatEnterToSend,
+      settings.chatPanelGateway,
+      settings.chatPanelModel,
+      settings.participantCount,
+      settings.sharedLinks,
+      settings.sharedLinksNewTab,
+      settings.users,
+      settings.userSort,
+      settings.userLimit,
+      settings.threads,
+      settings.threadSort,
+      settings.threadLimit,
+      settings.timeline,
+      settings.timelineSort,
+      settings.timelineOpen
+    ]);
+    let restored = false;
+    if (originalPanel && originalPanel.key === renderKey) {
+      disposeDiscussionAI?.();
+      existing?.remove();
+      existing = originalPanel.node;
+      main.querySelector(".comment-tree")?.before(existing);
+      disposeDiscussionAI = originalPanel.dispose;
+      originalPanel = void 0;
+      restored = true;
+    } else if (!preview && originalPanel) {
+      originalPanel.dispose?.();
+      originalPanel = void 0;
+    }
+    if (!restored && previousRenderKey === renderKey) {
+      if (!existing || existing.dataset.chatLayout === threadChatLayout) return;
       existing.dataset.chatLayout = threadChatLayout;
       const chat2 = existing.querySelector("#hnt-thread-chat");
       if (chat2 && threadChatLayout === "split") chat2.open = true;
       return;
     }
+    if (!restored) {
+      if (preview && existing && !originalPanel) {
+        originalPanel = { node: existing, key: previousRenderKey, dispose: disposeDiscussionAI };
+      } else {
+        disposeDiscussionAI?.();
+      }
+      disposeDiscussionAI = void 0;
+      existing?.remove();
+    }
     previousRenderKey = renderKey;
-    disposeDiscussionAI?.();
-    disposeDiscussionAI = void 0;
-    existing?.remove();
-    for (const badge of main.querySelectorAll(".hnt-owned-op")) badge.remove();
+    for (const badge of main.querySelectorAll(":is(.fatitem, .comment-tree) .hnt-owned-op")) badge.remove();
     const submission = main.querySelector(".fatitem");
     const op = submission?.querySelector(".titleline") ? submission.querySelector(`:is(.subtext, .subline) :is(${profileLink})`) : null;
     updateOP(op, "Original poster", false);
@@ -8083,10 +8324,14 @@
         users.set(author.href, user);
       }
     }
+    if (restored && existing) {
+      existing.dataset.chatLayout = threadChatLayout;
+      return;
+    }
     if (!settings.threadChat && !settings.threadSummary && !settings.participantCount && !settings.sharedLinks && (!settings.discussion || !comments.length)) return;
     const tools = element("details");
     tools.id = "hn-tools-panel";
-    tools.open = true;
+    tools.open = settings.discussionOpen;
     tools.append(element("summary", "Hacker News tools"));
     tools.dataset.chatLayout = threadChatLayout;
     const workspace = element("div");
@@ -8102,7 +8347,7 @@
     panel.id = "hn-discussion-tools";
     panel.open = settings.discussionOpen;
     panel.append(
-      element("summary", `Discussion tools · ${comments.length} comments`),
+      element("summary", "Discussion tools"),
       element("p", "Counts cover comments loaded on this page.")
     );
     function ranking(title, entries, limit, emptyText, renderCount) {
@@ -8139,9 +8384,9 @@
       const entries = ordered.map((item) => {
         const name = item.author?.textContent.trim() || "Thread";
         const excerpt = item.body?.textContent.replace(/\s+/g, " ").trim() || "";
-        const preview = excerpt.length > 75 ? `${excerpt.slice(0, 75)}…` : excerpt;
+        const preview2 = excerpt.length > 75 ? `${excerpt.slice(0, 75)}…` : excerpt;
         return {
-          name: preview ? `${name}: ${preview}` : name,
+          name: preview2 ? `${name}: ${preview2}` : name,
           href: `#${item.id}`,
           count: `${item.replies} ${item.replies === 1 ? "reply" : "replies"}`
         };
@@ -8985,6 +9230,7 @@
   color: var(--hnt-text);
   font: 14px/1.45 system-ui, sans-serif;
 }
+:host([hidden]) { display: none; }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .inbox {
@@ -9061,7 +9307,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     node.className = className;
     return node;
   }
-  function setupInbox({ rows, table: table2, paging }) {
+  function setupInbox({ rows, table: table2, paging }, updateReader2) {
     const host = element("section");
     host.id = "hnt-inbox";
     const shadow = host.attachShadow({ mode: "open" });
@@ -9200,6 +9446,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
           status.hidden = false;
           return;
         }
+        updateReader2(next);
         status.hidden = true;
         standalone.href = doc.URL;
         shortcuts.listenIn(doc);
@@ -9227,7 +9474,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       if (host.isConnected && settings.layout === "inbox" && !narrow.matches && !frame) select(stories[0]);
     });
     let previousLayout = "";
-    return () => {
+    return (preview = false) => {
       const isExplorer = settings.layout === "explorer";
       const changed = previousLayout !== settings.layout;
       previousLayout = settings.layout;
@@ -9235,7 +9482,9 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       shortcuts.refresh();
       document.documentElement.classList.toggle("hnt-inbox-page", enabled);
       table2.classList.toggle("hnt-original-list", enabled);
+      host.hidden = !enabled;
       if (!enabled) {
+        if (preview) return;
         frame?.remove();
         frame = void 0;
         host.remove();
@@ -9569,32 +9818,55 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
   var refreshDiscussionShortcuts;
   var refreshClassic;
   var peek;
-  function refreshPage() {
-    applyAppearance();
-    peek?.refresh();
-    refreshClassic?.();
-    refreshInbox?.();
-    refreshDiscussionShortcuts?.();
-    renderFavicons();
-    renderDiscussion();
+  var lastRender;
+  var previewActive = false;
+  function refreshPage(preview = false) {
+    const endingPreview = previewActive && !preview;
+    previewActive = preview;
+    const previous = lastRender;
+    lastRender = settings;
+    const changed = (...keys) => !previous || keys.some((key) => settings[key] !== previous[key]);
+    if (changed("theme", "accent", "focus", "touch", "muteGreenNames") || JSON.stringify(previous?.themePalettes) !== JSON.stringify(settings.themePalettes)) applyAppearance();
+    if (changed("commentPeek", "layout")) peek?.refresh();
+    if (changed("classicKeys", "layout")) refreshClassic?.();
+    const icons = changed("favicons", "faviconSize", "faviconSource", "faviconBackdrop", "faviconFallback");
+    if (icons || endingPreview && settings.layout === "classic" || changed("layout", "explorerView", "explorerSort", "graphRelation", "inboxKeys", "inboxWidth", "inboxDensity", "inboxCSS")) {
+      refreshInbox?.(preview);
+    }
+    if (changed("layout", "classicKeys", "inboxKeys")) refreshDiscussionShortcuts?.();
+    if (icons) renderFavicons();
+    renderDiscussion(preview);
+    const reader = document.querySelector("#hnt-inbox")?.shadowRoot?.querySelector("iframe");
+    if (reader) updateReader(reader);
+  }
+  function updateReader(frame) {
+    frame.contentWindow?.postMessage({ type: "hnt-reader-settings", values: settings, preview: previewActive }, location.origin);
   }
   function setupPage() {
     if (window.self !== window.top && window.name === "hnt-inbox-discussion") {
       document.documentElement.classList.add("hnt-inbox-frame");
+      window.addEventListener("message", (event) => {
+        if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== "hnt-reader-settings") return;
+        setSettings(normalizeSettings(event.data.values));
+        refreshPage(event.data.preview === true);
+      });
     }
-    setupSettings(refreshPage);
+    const syncSettings = setupSettings(refreshPage);
     refreshDiscussionShortcuts = setupDiscussionShortcuts();
     peek = setupCommentPeek();
     const listing = storyListing();
     if (listing) {
-      refreshInbox = setupInbox(listing);
+      refreshInbox = setupInbox(listing, updateReader);
       refreshClassic = setupClassicShortcuts(listing, peek);
     }
     refreshPage();
     window.addEventListener("storage", (event) => {
       if (event.key !== storageKey && event.key !== null) return;
-      setSettings(readSettings());
-      refreshPage();
+      if (syncSettings) syncSettings(readSettings());
+      else {
+        setSettings(readSettings());
+        refreshPage();
+      }
     });
   }
   if (document.readyState === "loading") {

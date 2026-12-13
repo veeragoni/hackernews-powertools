@@ -3,102 +3,166 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Customize Hacker News with a resizable story inbox, ranked hover previews, dark themes, shared links, portable profiles and discussion chat through ChatPanel.">
-  <meta name="theme-color" content="#171816">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="A Tampermonkey userscript for Hacker News. Read a story beside its comments, collect links from a thread, and navigate with the keyboard.">
   <title>Hacker News Power Tools</title>
-  <link rel="stylesheet" href="landing.css?v=1.26.0">
+  <script src="landing.js?v=4"></script>
+  <link rel="stylesheet" href="landing.css?v=4">
 </head>
 <body>
   <header class="masthead">
-    <a class="brand" href="./"><span class="mark" aria-hidden="true">Y</span> Hacker News Power Tools</a>
-    <nav aria-label="Site navigation"><a href="#tools">Discussion tools</a><a href="#chatpanel">ChatPanel</a><a href="#themes">Themes</a><a href="#views">Split views</a><a href="#settings">Settings</a><a href="https://github.com/veeragoni/hackernews-powertools">GitHub ↗</a></nav>
+    <nav aria-label="Site">
+      <a href="https://news.ycombinator.com/item?id=50867755">Show HN</a>
+      <a href="https://github.com/veeragoni/hackernews-powertools">GitHub</a>
+      <button type="button" id="theme" hidden>Theme · System</button>
+    </nav>
   </header>
+
   <main>
-    <section class="intro" aria-labelledby="title">
-      <div class="pitch">
-        <h1 id="title">Hacker News <em>Power Tools</em></h1>
-        <p>Read the front page like an inbox. Follow the replies that go deepest. Collect the links people share, and save the whole setup as your own.</p>
-        <a class="primary" data-install href="releases/1.26.0/hackernews-powertools.user.js">Install v1.26.0 in Tampermonkey <span aria-hidden="true">↗</span></a>
-        <small>Enable <a href="https://www.tampermonkey.net/">Tampermonkey</a>, confirm the install, then reload <a href="https://news.ycombinator.com/">Hacker News</a>.</small>
+    <header class="intro">
+      <h1>Hacker News Power Tools</h1>
+      <p>This userscript adds a two-pane inbox to Hacker News. Keep the classic front page if you prefer. Both layouts let you navigate by keyboard and find links people shared in a thread.</p>
+      <div class="install">
+        <a class="primary" data-install href="releases/1.29.0/hackernews-powertools.user.js">Install userscript v1.29.0</a>
+        <span>Requires <a href="https://www.tampermonkey.net/">Tampermonkey</a>.</span>
       </div>
-      <figure class="hero-shot"><a class="shot " href="screenshots/story-inbox.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Story inbox with a resizable story list and native HN discussion — open full size"><img src="screenshots/story-inbox.png?v=1.12.1" loading="lazy" alt="Story inbox with a resizable story list and native HN discussion"></a></figure>
-    </section>
-    <section class="feature" id="tools">
-      <div class="section-title"><h2>Inside a discussion</h2><p>Read shared links, Markdown summaries and thread rankings on the left. Ask a question in <strong>Chat with this discussion</strong> on the right. Replies stream above the question box in a pane that fills the height of the tools. Chat moves below the tools when space is tight.</p></div>
-      <article class="chatpanel-feature" id="chatpanel" aria-labelledby="chatpanel-title">
-        <div>
-          <h3 id="chatpanel-title">Chat with the thread through ChatPanel</h3>
-          <p>Ask what a participant said across the discussion. Power Tools finds their comments and sends the evidence to your selected ChatPanel model or agent. Follow the citations back to HN.</p>
-          <p>In <strong>HN settings → Hacker News tools</strong>, choose <strong>ChatPanel</strong> as your AI provider. Enter your local or remote gateway URL, load the models, and save your choice. Pair your browser to use a coding agent such as Codex.</p>
-          <div class="chatpanel-links"><a href="https://chatpanel.net/">Get ChatPanel ↗</a><a href="https://chatpanel.net/docs">Gateway and pairing guide ↗</a></div>
-        </div>
-        <figure><a class="shot" href="screenshots/chatpanel-author-chat.png" target="_blank" rel="noopener"><img src="screenshots/chatpanel-author-chat.png" loading="lazy" alt="Codex answering a question through ChatPanel using four comments by simonw"></a>
-          <figcaption>Four comments by simonw in the <a href="https://news.ycombinator.com/item?id=50857431">GPT-6.3 Astra discussion</a>. <a href="screenshots/discussion-chat.png?v=1.22.0">View the full split layout</a>.</figcaption>
+    </header>
+
+    <section class="examples" aria-labelledby="features">
+      <div class="index">
+        <h2 id="features">Features</h2>
+        <nav id="examples-nav" aria-labelledby="features">
+          <div class="feature-group">
+            <h3>Stories</h3>
+            <div>
+              <a href="#views">Story inbox</a>
+              <a href="#preview">Comment preview</a>
+              <a href="#story-explorer">Story explorer</a>
+              <a href="#graph-explorer">Graph explorer</a>
+              <a href="#keyboard-shortcuts">Keyboard shortcuts</a>
+            </div>
+          </div>
+          <div class="feature-group">
+            <h3>Discussions</h3>
+            <div>
+              <a href="#tools">Shared links</a>
+              <a href="#rankings">Participant and thread rankings</a>
+              <a href="#timeline">Comment timeline</a>
+              <a href="#thread-summary">Thread summary</a>
+              <a href="#chatpanel">Thread Q&amp;A</a>
+            </div>
+          </div>
+          <div class="feature-group">
+            <h3>Customization</h3>
+            <div>
+              <a href="#hn-settings">HN settings</a>
+              <a href="#themes">Appearance and reading</a>
+              <a href="#theme-studio">Theme Studio</a>
+              <a href="#story-links">Favicons and previews</a>
+              <a href="#authors">Author highlighting</a>
+              <a href="#profiles">Saved profiles</a>
+            </div>
+          </div>
+        </nav>
+      </div>
+      <div class="screens">
+        <figure id="views">
+          <a href="screenshots/story-inbox.png"><img src="screenshots/story-inbox.png" width="1440" height="900" alt="Portable Markdown selected in the story list, with its nested HN replies in the right pane." fetchpriority="high"></a>
+          <figcaption>Select a story to read its HN comments beside the list. Drag the divider to set the width. The reading pane keeps HN’s reply and collapse controls.</figcaption>
         </figure>
-      </article>
-      <div class="pair">
-        <article><h3>Shared links</h3><p>See how many comments mention each URL. Open the URL or a mention in a new tab and keep your place in the discussion.</p><a class="shot " href="screenshots/shared-links.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Expanded Shared links list with URLs, comment counts and mention links — open full size"><img src="screenshots/shared-links.png?v=1.12.1" loading="lazy" alt="Expanded Shared links list with URLs, comment counts and mention links"></a></article>
-        <article><h3>Discussion tools</h3><p>Browse commenter and thread rankings. Expand a participant to read their posts, or jump to the original thread.</p><a class="shot " href="screenshots/discussion-tools.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Expanded Discussion tools panel showing commenter and thread rankings — open full size"><img src="screenshots/discussion-tools.png?v=1.12.1" loading="lazy" alt="Expanded Discussion tools panel showing commenter and thread rankings"></a></article>
+        <figure id="preview">
+          <a href="screenshots/comment-preview.png"><img src="screenshots/comment-preview.png" width="1440" height="900" loading="lazy" alt="A preview over the story list shows top-level comments on the left and the selected replies on the right."></a>
+          <figcaption>Hover over a comment count on the classic front page to read a thread in place. The thread with the most replies opens first. Press <kbd>Esc</kbd> to return to the list.</figcaption>
+        </figure>
+        <figure id="story-explorer">
+          <a href="screenshots/story-explorer.png"><img src="screenshots/story-explorer.png" width="1400" height="900" loading="lazy" alt="Story explorer with a search field, source filters and the matching stories."></a>
+          <figcaption>Search the current page by title, domain or submitter. Filter by source, story type or minimum comment count, then sort by rank, points or comments. Select a card to open its <a href="screenshots/story-explorer-reader.png">discussion pane</a>.</figcaption>
+        </figure>
+        <figure id="graph-explorer">
+          <a href="screenshots/story-explorer-graph.png"><img src="screenshots/story-explorer-graph.png" width="1400" height="900" loading="lazy" alt="Story explorer in Graph view, with lines connecting stories to their source domains."></a>
+          <figcaption>Choose <b>Graph</b> in Story explorer. Each line connects a story to its source, submitter or story type, depending on the grouping you choose. Select a group to focus it or a story to read its discussion.</figcaption>
+        </figure>
+        <section id="keyboard-shortcuts" class="key-guide" aria-label="Keyboard shortcuts">
+          <h3>Classic front page</h3>
+          <dl>
+            <dt><kbd>J</kbd> / <kbd>K</kbd></dt><dd>Focus the next or previous story.</dd>
+            <dt><kbd>P</kbd></dt><dd>Preview the focused story’s comments.</dd>
+            <dt><kbd>C</kbd></dt><dd>Open its discussion.</dd>
+          </dl>
+          <h3>Story inbox and explorer</h3>
+          <dl>
+            <dt><kbd>J</kbd> / <kbd>K</kbd></dt><dd>Select the next or previous story.</dd>
+            <dt><kbd>Enter</kbd></dt><dd>Move from the selected story into its discussion.</dd>
+            <dt><kbd>Esc</kbd></dt><dd>Return to the story list.</dd>
+            <dt><kbd>/</kbd></dt><dd>Focus search in Story explorer.</dd>
+          </dl>
+          <h3>Inside a discussion</h3>
+          <dl>
+            <dt><kbd>N</kbd> / <kbd>P</kbd></dt><dd>Focus the next or previous visible comment.</dd>
+            <dt><kbd>.</kbd> / <kbd>,</kbd></dt><dd>Jump to the next or previous top-level thread.</dd>
+            <dt><kbd>U</kbd></dt><dd>Go to the parent comment.</dd>
+            <dt><kbd>X</kbd></dt><dd>Collapse or expand the focused comment.</dd>
+          </dl>
+          <p>Press <kbd>?</kbd> on HN to see the shortcuts for your current view.</p>
+        </section>
+        <figure id="tools">
+          <a href="screenshots/shared-links.png"><img src="screenshots/shared-links.png" width="1140" height="580" loading="lazy" alt="The shared links list shows each URL, its comment count and a link back to a mention."></a>
+          <figcaption>Open <b>Hacker News tools → Shared links</b> to find URLs from the comments. Follow a source comment to see why someone posted the link. Links and mentions open in a new tab by default.</figcaption>
+        </figure>
+        <figure id="rankings">
+          <a href="screenshots/discussion-tools.png"><img src="screenshots/discussion-tools.png" width="1140" height="580" loading="lazy" alt="Discussion tools showing commenter rankings and the threads with the most replies."></a>
+          <figcaption>Expand <b>Discussion tools</b> to rank commenters or threads on the current page. Open a commenter’s count to read their posts, or jump to a thread. The separate participant total counts the submitter and named commenters across the discussion pages the script could load.</figcaption>
+        </figure>
+        <figure id="timeline">
+          <a href="screenshots/timeline.png"><img src="screenshots/timeline.png" width="1140" height="580" loading="lazy" alt="Comments listed by time with links to the original replies."></a>
+          <figcaption>Open <b>Discussion tools → Timeline</b> to read comments on the current page in time order. Switch between oldest and newest first, or select a timestamp to return to the original thread.</figcaption>
+        </figure>
+        <section id="thread-summary" class="feature-notes" aria-label="Thread summary">
+          <h3>Summarize a discussion</h3>
+          <p>Open <b>Hacker News tools → Thread summary → Generate summary</b>. Choose a short, medium or long summary in HN settings.</p>
+          <dl>
+            <dt>Browser AI only</dt><dd>Use a supported on-device model. The browser may offer to download it on first use.</dd>
+            <dt>ChatPanel</dt><dd>Set your gateway URL, load the models and choose a model or agent. Generating a summary sends published discussion text to that gateway. Coding agents also require browser pairing.</dd>
+            <dt>Automatic</dt><dd>Try the browser model first. If it is unavailable, the summary panel offers ChatPanel.</dd>
+          </dl>
+          <p><a href="screenshots/discussion-settings.png?v=1.29.0">Provider and summary settings</a> · <a href="https://chatpanel.net/docs">ChatPanel pairing guide</a></p>
+        </section>
+        <figure id="chatpanel">
+          <a href="screenshots/discussion-chat.png"><img src="screenshots/discussion-chat.png" width="1144" height="695" loading="lazy" alt="A question about the Dropbox discussion and its answer alongside the thread’s shared links."></a>
+          <figcaption>Ask what <a href="screenshots/chatpanel-author-chat.png">one participant said</a> and follow citations back to the comments. Answers appear in the reading pane. Resume or clear the conversation for each story. In HN settings, choose whether to remember chats, stream replies, send with Enter, or show chat beside or below the tools.</figcaption>
+        </figure>
+        <figure id="hn-settings">
+          <a href="screenshots/story-layout.png?v=1.29.0"><img src="screenshots/story-layout.png?v=1.29.0" width="2480" height="1704" loading="lazy" alt="Story layout controls for the default view, keyboard shortcuts, inbox width, row spacing and custom CSS."></a>
+          <figcaption>Open <b>HN settings</b> in the HN header and choose <b>Story layout</b> in the sidebar. Set the default list, explorer view, sort and graph grouping. Set the inbox width (20–65%), row spacing, shortcuts or custom CSS. In <a href="screenshots/discussion-settings.png?v=1.29.0">Hacker News tools</a>, choose which panels start open, set ranking order and limits, or turn off individual tools. The HN page updates as you edit. Select <b>View page</b> to see the full preview, then <b>Save changes</b> to keep it. Click outside the dialog or press <kbd>Esc</kbd> to discard unsaved edits.</figcaption>
+        </figure>
+        <figure id="themes">
+          <a href="screenshots/dark-front-page.png"><img src="screenshots/dark-front-page.png" width="1240" height="650" loading="lazy" alt="The classic HN front page in dark mode with its orange header and numbered story list."></a>
+          <figcaption>Under <b>HN settings → Appearance and reading</b>, choose <a href="screenshots/light-front-page.png">Light</a>, Dark or Match system for HN. The <a href="screenshots/appearance.png?v=1.29.0">reading controls</a> let you change the header accent, limit the line length with Focus Reading, and enlarge vote and collapse targets on touch screens.</figcaption>
+        </figure>
+        <figure id="theme-studio">
+          <a href="screenshots/theme-studio.png?v=1.29.0"><img src="screenshots/theme-studio.png?v=1.29.0" width="2480" height="1704" loading="lazy" alt="Theme Studio with a palette selector, editable colors, a sample HN story and a text contrast reading."></a>
+          <figcaption>Open <b>HN settings → Theme Studio</b>. Choose a light or dark palette, start from a preset such as <a href="screenshots/midnight-front-page.png">Midnight Blue</a>, then edit colors using swatches or hex values. Check the preview and contrast reading, or use <b>Auto-match colors</b>. Choose <b>Add named theme</b>, then <b>Save changes</b> to keep it.</figcaption>
+        </figure>
+        <figure id="story-links">
+          <a href="screenshots/story-settings.png?v=1.29.0"><img src="screenshots/story-settings.png?v=1.29.0" width="2480" height="1704" loading="lazy" alt="Story links settings for favicon size, icon provider and fallback, preview timing and reader size."></a>
+          <figcaption>Under <b>Story links</b>, choose favicon size and backdrop. Icons use the story’s hostname to look up its logo through DuckDuckGo or Google, with an optional fallback provider. For previews, set the hover delay, thread order and count, text length, reader width, font size and when the preview closes.</figcaption>
+        </figure>
+        <figure id="authors">
+          <a href="screenshots/authors.png?v=1.29.0"><img src="screenshots/authors.png?v=1.29.0" width="2480" height="1704" loading="lazy" alt="Authors settings showing controls for original-poster highlighting and green usernames."></a>
+          <figcaption>Under <b>Authors</b>, highlight the original poster’s name and replies so you can follow them through a discussion. You can also display green usernames in the normal link color.</figcaption>
+        </figure>
+        <figure id="profiles">
+          <a href="screenshots/profiles.png?v=1.29.0"><img src="screenshots/profiles.png?v=1.29.0" width="2480" height="1704" loading="lazy" alt="Profile controls for saving a named setup, applying a saved profile, and importing or exporting JSON."></a>
+          <figcaption>Open <b>HN settings → Profiles</b> to save a combination of layout, reading settings, custom CSS and palettes. Switch with <b>Apply profile</b>, or use <b>Export JSON</b> and <b>Import JSON</b> to share a setup. The built-in <b>Thread reader</b> profile is a starting point for reading full comments.</figcaption>
+        </figure>
       </div>
-      <details class="timeline" open><summary>Comment timeline</summary><p>Read comments in chronological order, switch the sort direction, or open the original comment.</p><a class="shot " href="screenshots/timeline.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Expanded comment timeline showing comments and the sort control — open full size"><img src="screenshots/timeline.png?v=1.12.1" loading="lazy" alt="Expanded comment timeline showing comments and the sort control"></a></details>
     </section>
-    <section class="feature themes" id="themes">
-      <div class="section-title"><h2>Dark theme</h2><p>Compare the same front page in three palettes. Set your preference in <strong>Appearance and reading</strong>, or edit the colors in <strong>Theme Studio</strong>.</p></div>
-      <div class="gallery" data-gallery>
-        <div class="choices" role="group" aria-label="Compare theme screenshots"><a class="choice" href="screenshots/dark-front-page.png?v=1.12.1" data-caption="The default dark appearance on the HN front page. Favicons choose a backing that contrasts with the logo." data-alt="Warm dark screenshot" aria-current="true">Warm dark</a>
-<a class="choice" href="screenshots/midnight-front-page.png?v=1.12.1" data-caption="A dark-blue surface and cool header from the Midnight Blue preset in Theme Studio." data-alt="Midnight Blue screenshot">Midnight Blue</a>
-<a class="choice" href="screenshots/light-front-page.png?v=1.12.1" data-caption="The light appearance on the same story list. Match system can follow your device preference." data-alt="Light screenshot">Light</a></div>
-        <figure><a class="shot " href="screenshots/dark-front-page.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Warm dark screenshot — open full size"><img src="screenshots/dark-front-page.png?v=1.12.1" loading="lazy" alt="Warm dark screenshot"></a><figcaption aria-live="polite">The default dark appearance on the HN front page. Favicons choose a backing that contrasts with the logo.</figcaption></figure>
-      </div>
-    </section>
-    <section class="feature" id="views">
-      <div class="section-title"><h2>Two split-screen views</h2><p>Captured on live Hacker News with Power Tools installed in Chromium. Select a screenshot to open the original.</p></div>
-      <div class="pair">
-        <article><h3>Story inbox</h3><p>Select a story on the left and read the native HN discussion on the right. Drag the divider, use J/K to move, or press H to return home.</p><a class="shot " href="screenshots/story-inbox.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Inbox showing the divider, story icons, and selected discussion — open full size"><img src="screenshots/story-inbox.png?v=1.12.1" loading="lazy" alt="Inbox showing the divider, story icons, and selected discussion"></a></article>
-        <article><h3>Hover reader</h3><p>Hover over a comment count on the classic front page, or use J/K to focus a story and P to preview its comments. Pick a thread on the left and read its nested replies on the right. The most-replied-to thread opens first.</p><a class="shot " href="screenshots/comment-preview.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Hover reader with reply counts and an expanded reply tree — open full size"><img src="screenshots/comment-preview.png?v=1.12.1" loading="lazy" alt="Hover reader with reply counts and an expanded reply tree"></a></article>
-      </div>
-      <article class="device-views" id="story-explorer">
-        <h3>Story explorer</h3><p>Search the current page by title, domain or author. Filter by story type, source and comment count, then select a card to read the discussion alongside your results.</p>
-        <div class="gallery" data-gallery>
-          <div class="choices" role="group" aria-label="Explore the story layout">
-            <a class="choice" href="screenshots/story-explorer.png" data-caption="Browse the current HN page as a searchable catalog." data-alt="Story explorer with a left filter rail and story cards" aria-current="true">Story cards</a>
-            <a class="choice" href="screenshots/story-explorer-graph.png" data-caption="Follow the lines from each source to its stories. Select a group to focus it or select a story to read the discussion." data-alt="Story explorer graph connecting source domains to story nodes">Graph</a>
-            <a class="choice" href="screenshots/story-explorer-reader.png" data-caption="Read a discussion alongside the filtered stories in dark mode." data-alt="Dark Story explorer showing Show HN results and their discussion pane">Discussion pane</a>
-          </div>
-          <figure><a class="shot" href="screenshots/story-explorer.png" target="_blank" rel="noopener" aria-label="Story explorer with search and filters — open full size"><img src="screenshots/story-explorer.png" loading="lazy" alt="Story explorer with a left filter rail and story cards"></a><figcaption aria-live="polite">Browse the current HN page as a searchable catalog.</figcaption></figure>
-        </div>
-      </article>
-      <div class="device-views" id="small-screens">
-        <h3>Story inbox on phones and tablets</h3>
-        <p>At widths of 860 px or less, select a story to read its discussion. Use <strong>← Stories</strong> to return to the list. <a href="https://news.ycombinator.com/item?id=50859578">Open the discussion pictured.</a></p>
-        <div class="gallery" data-gallery>
-          <div class="choices" role="group" aria-label="Compare phone and tablet screenshots">
-            <a class="choice" href="screenshots/inbox-phone-list.png?v=1.12.1" data-caption="390 × 844 viewport. The story list fills the screen, with page navigation at the bottom." data-alt="Phone-width Story inbox showing the story list and page navigation" aria-current="true">Phone · Story list</a>
-            <a class="choice" href="screenshots/inbox-phone-discussion.png?v=1.12.1" data-caption="390 × 844 viewport. The selected discussion fills the pane, with a Stories button above the replies." data-alt="Phone-width discussion with nested comments and the Stories button">Phone · Discussion</a>
-            <a class="choice" href="screenshots/inbox-tablet.png?v=1.12.1" data-caption="768 × 1024 viewport. The tablet layout gives the full width to the story list." data-alt="Tablet-width Story inbox with the story list filling the pane">Tablet · Story list</a>
-          </div>
-          <figure>
-            <a class="shot" href="screenshots/inbox-phone-list.png?v=1.12.1" target="_blank" rel="noopener" aria-label="Phone-width Story inbox — open full size"><img src="screenshots/inbox-phone-list.png?v=1.12.1" loading="lazy" alt="Phone-width Story inbox showing the story list and page navigation"></a>
-            <figcaption aria-live="polite">390 × 844 viewport. The story list fills the screen, with page navigation at the bottom.</figcaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-    <section class="feature" id="settings">
-      <div class="section-title"><h2>Your settings</h2><p>Open <strong>HN settings</strong> in the navigation bar. Choose a panel below to see its controls.</p></div>
-      <div class="gallery" data-gallery>
-        <div class="choices" role="group" aria-label="Explore settings screenshots"><a class="choice" href="screenshots/story-layout.png?v=1.17.0" data-caption="Choose Classic, Story inbox or Story explorer. Set the explorer sort order, keyboard shortcuts, list width and custom CSS." data-alt="Story layout screenshot" aria-current="true">Story layout</a>
-<a class="choice" href="screenshots/story-settings.png?v=1.12.1" data-caption="Set the favicon size, provider, fallback and contrast. Choose the hover delay, thread order, comment length, reader size and dismissal behavior." data-alt="Favicons &amp; previews screenshot">Favicons &amp; previews</a>
-<a class="choice" href="screenshots/appearance.png?v=1.12.1" data-caption="Choose a light, dark, or system theme. Enable Focus Reading or enlarge vote and collapse targets on touch screens." data-alt="Appearance &amp; reading screenshot">Appearance &amp; reading</a>
-<a class="choice" href="screenshots/theme-studio.png?v=1.12.1" data-caption="Edit individual colors, preview contrast, auto-match colors, and save a named palette." data-alt="Theme Studio screenshot">Theme Studio</a>
-<a class="choice" href="screenshots/authors.png?v=1.12.1" data-caption="Highlight the original poster and choose how green usernames appear." data-alt="Authors screenshot">Authors</a>
-<a class="choice" href="screenshots/discussion-settings.png?v=1.25.0" data-caption="Choose the chat layout, AI provider, ChatPanel gateway, model and summary length, and configure shared links, rankings and the timeline." data-alt="Discussion options screenshot">Discussion options</a>
-<a class="choice" href="screenshots/profiles.png?v=1.12.1" data-caption="Save a setup by name, switch profiles, or export and import a JSON file with your layout, CSS, palette and reading preferences." data-alt="Profiles screenshot">Profiles</a></div>
-        <figure><a class="shot " href="screenshots/story-layout.png?v=1.17.0" target="_blank" rel="noopener" aria-label="Story layout screenshot — open full size"><img src="screenshots/story-layout.png?v=1.17.0" loading="lazy" alt="Story layout screenshot"></a><figcaption aria-live="polite">Choose Classic, Story inbox or Story explorer. Set the explorer sort order, keyboard shortcuts, list width and custom CSS.</figcaption></figure>
-      </div>
+
+    <section id="settings" class="guide">
+      <h2>Enable the inbox</h2>
+      <p>After installation, reload <a href="https://news.ycombinator.com/">Hacker News</a>. Open <b>HN settings → Story layout</b>, set <b>Story list view</b> to <b>Story inbox</b>, and save.</p>
     </section>
   </main>
-  <footer><span>By Suresh Veeragoni</span><a href="https://github.com/veeragoni/hackernews-powertools#readme">Installation and settings guide ↗</a><a href="https://github.com/veeragoni/hackernews-powertools">Contribute on GitHub ↗</a></footer>
-  <script src="landing.js?v=1.12.1"></script>
+  <footer><a href="https://github.com/veeragoni/hackernews-powertools#readme">Full settings and keyboard guide</a><a href="https://github.com/veeragoni/hackernews-powertools/issues">Report an issue</a></footer>
 </body>
 </html>

@@ -2,6 +2,16 @@ import { defaultGateway, gatewayURL } from './gateway-url.js';
 import { element } from './hn.js';
 import { forgetPairing, listModels, pair, pairedToken } from './chatpanel.js';
 
+export function openAISettings() {
+  document.querySelector<HTMLButtonElement>('#hnt-settings-button')?.click();
+  const model = document.querySelector<HTMLSelectElement>('#hnt-chatpanel-model');
+  const section = model?.closest('section');
+  if (!section || !model) return;
+  document.querySelector<HTMLButtonElement>(`#hnt-settings button[aria-controls="${section.id}"]`)?.click();
+  if (model.matches(':enabled')) model.focus();
+  else section.querySelector<HTMLSelectElement>('select:not(:disabled)')?.focus();
+}
+
 export function chatPanelSettings(parent: HTMLElement, dialog: HTMLDialogElement) {
   const group = element('fieldset');
   group.append(element('legend', 'ChatPanel'));

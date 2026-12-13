@@ -110,46 +110,95 @@
   background: var(--hnt-op-bg);
 }
 
-#hnmain :is(#hnt-settings-button, #hnt-classic-shortcuts, .hnt-discussion-shortcuts button) {
+#hnmain .pagetop :is(#hnt-settings-button, #hnt-classic-shortcuts, .hnt-discussion-shortcuts button) {
   margin-inline-start: .55em;
-  padding: .15em .45em;
-  border: 1px solid #482c1d;
-  border-radius: 4px;
-  background: #fff5e4;
-  color: #181818;
-  font: bold 11px Verdana, sans-serif;
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
 }
 
 #hnt-settings {
   box-sizing: border-box;
-  width: min(610px, calc(100vw - 24px));
-  max-height: calc(100dvh - 28px);
+  width: min(1240px, calc(100vw - 32px));
+  overflow: hidden;
+  height: calc(100dvh - 28px);
+  max-height: none;
   padding: 0;
   border: 1px solid var(--hnt-border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--hnt-panel);
   color: var(--hnt-text);
-  box-shadow: 0 16px 48px #0005;
+
   font: 14px/1.5 Verdana, sans-serif;
 }
 
 #hnt-settings::backdrop { background: #0009; }
-#hnt-settings form { margin: 0; }
+#hnt-settings form {
+  display: flex; flex-direction: column; margin: 0;
+  height: 100%;
+}
+#hnt-settings .hnt-settings-workspace {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr);
+  flex: 1; min-height: 0; border-block-start: 1px solid var(--hnt-border);
+}
+#hnt-settings .hnt-settings-workspace > nav {
+  display: flex; flex-direction: column; gap: 2px; overflow: auto;
+  padding: 12px 8px; border-inline-end: 1px solid var(--hnt-border);
+}
+#hnt-settings nav button {
+  text-align: start; padding: 9px 12px; border: 0; background: transparent;
+}
+#hnt-settings nav button:hover { text-decoration: underline; }
+#hnt-settings nav [aria-current] { background: var(--hnt-control); color: var(--hnt-focus); font-weight: bold; }
+#hnt-settings .hnt-section-picker { display: none; }
+#hnt-settings .hnt-settings-pages { overflow: auto; overscroll-behavior: contain; padding: 16px 24px 20px; }
+#hnt-settings .hnt-settings-pages section[hidden] { display: none; }
+#hnt-settings .hnt-settings-pages h3 { color: inherit; margin: 0 0 12px; font: bold 18px/1.3 system-ui, sans-serif; }
+#hnt-settings .hnt-settings-pages > section > label { max-width: 640px; }
+#hnt-settings .hnt-settings-pages > section:has(> fieldset) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; align-items: start;
+}
+#hnt-settings .hnt-settings-pages section > h3 { grid-column: 1 / -1; }
+#hnt-settings .hnt-settings-pages section > fieldset { margin: 0; }
+#hnt-settings .hnt-palette-colors {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 24px; margin-block: 8px;
+}
+@media (max-width: 700px) {
+  #hnt-settings .hnt-settings-workspace { display: flex; flex-direction: column; }
+  #hnt-settings .hnt-settings-workspace > nav { display: none; }
+  #hnt-settings .hnt-section-picker { display: block; flex: none; max-width: none; margin: 8px 12px; }
+  #hnt-settings .hnt-settings-pages { padding: 8px 12px 16px; }
+}
 #hnt-settings header {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px;
-  padding: 16px 18px 4px;
+  padding: 16px 18px;
 }
-#hnt-settings header a { color: var(--hnt-focus); font-size: 13px; text-decoration: underline; }
+#hnt-settings.hnt-view-page {
+  inset: auto 12px 12px auto;
+  margin: 0;
+  width: max-content;
+  height: auto;
+}
+#hnt-settings.hnt-view-page::backdrop { background: transparent; }
+#hnt-settings.hnt-view-page form { height: auto; }
+#hnt-settings.hnt-view-page form > :not(header),
+#hnt-settings.hnt-view-page header a { display: none; }
+#hnt-settings.hnt-view-page header { align-items: center; padding: 6px 10px; }
+#hnt-settings header a { margin-inline-start: auto; color: var(--hnt-focus); font-size: 13px; text-decoration: underline; }
 #hnt-settings h2 { margin: 0; font-size: 20px; color: inherit; }
 #hnt-settings fieldset {
   min-width: 0;
-  margin: 12px 18px;
+  margin: 8px 0;
   padding: 6px 12px 10px;
   border: 1px solid var(--hnt-border);
   border-radius: 6px;
 }
-#hnt-settings fieldset fieldset { margin: 8px 0; }
 #hnt-settings legend { padding: 0 5px; font-weight: bold; }
 #hnt-settings label {
   display: flex;
@@ -158,7 +207,9 @@
   gap: 8px;
   padding: 5px 0;
 }
-#hnt-settings select { max-width: 60%; }
+#hnt-settings label:has(> select) { flex-direction: column; align-items: stretch; gap: 3px; }
+#hnt-settings label > select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+#hnt-settings .hnt-settings-pages > section > label:has(> select) { max-width: 440px; }
 #hnt-settings :is(button, select) {
   padding: 5px 8px;
   border: 1px solid var(--hnt-border);
@@ -175,8 +226,7 @@
   font-weight: bold;
 }
 #hnt-settings footer {
-  position: sticky;
-  bottom: 0;
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -185,6 +235,7 @@
   border-top: 1px solid var(--hnt-border);
   background: var(--hnt-panel);
 }
+#hnt-settings footer button:first-child { margin-inline-end: auto; }
 #hnt-settings [role="status"] { margin: 0 18px 8px; }
 
 #hnt-comment-peek {
@@ -199,11 +250,10 @@
   box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--hnt-border);
-  border-top: 3px solid var(--hnt-palette-header, #ff6600);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--hnt-panel);
   color: var(--hnt-text);
-  box-shadow: 0 16px 64px #0006;
+  box-shadow: 0 2px 8px #0001;
   text-align: left;
   font: 14px/1.5 Verdana, sans-serif;
   overflow-wrap: anywhere;
@@ -279,11 +329,9 @@
 }
 
 #hn-tools-panel {
-  margin: 12px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--hnt-border);
-  border-radius: 6px;
-  background: var(--hnt-panel);
+  margin: 8px 0;
+  padding: 0;
+  border-block: 1px solid var(--hnt-border);
   color: var(--hnt-text);
   font-size: 13px;
   line-height: 1.5;
@@ -291,6 +339,9 @@
 #hn-tools-panel summary { cursor: pointer; font-weight: bold; }
 #hn-tools-panel a { text-decoration: underline; }
 #hn-tools-panel { container: hn-tools / inline-size; }
+#hn-tools-panel > summary { width: fit-content; padding: 7px 4px; }
+#hn-tools-panel > .hnt-tools-workspace { padding: 0 8px 12px; }
+#hn-tools-panel .hnt-tools-overview > p:first-child { margin: 4px 0 8px; color: var(--hnt-muted); }
 #hn-tools-panel .hnt-tools-overview > details { margin-block-start: 8px; }
 .hnt-tools-overview { min-width: 0; overflow-wrap: anywhere; }
 #hnt-thread-chat { min-width: 0; margin-top: 10px; border: 1px solid var(--hnt-border); border-radius: 9px; background: var(--hnt-control); color: var(--hnt-text); }
@@ -345,7 +396,7 @@
 #hnt-thread-chat .hnt-chat-transcript { max-height: 55vh; overflow-y: auto; }
 #hnt-thread-chat .hnt-streaming { white-space: pre-wrap; }
 #hnt-thread-chat article + article { margin-top: 14px; }
-#hnt-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
+#hn-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
 #hn-tools-panel .hnt-shared-links li { margin-block: 5px; }
 #hn-discussion-tools ol { margin-top: 4px; }
 #hn-discussion-tools .hnt-timeline-controls { margin: 6px 0; }
@@ -491,3 +542,16 @@
 #hnt-settings .hnt-chat-controls + p:empty { display: none; }
 #hnt-thread-summary .hnt-ai-action:not([hidden]) { display: inline-flex; gap: 6px; align-items: center; padding: 4px 8px; }
 #hnt-thread-summary .hnt-ai-action svg { flex: none; }
+
+@media (max-width: 480px) {
+  #hnt-settings { width: calc(100vw - 12px); max-width: calc(100vw - 12px); }
+  #hnt-settings .hnt-settings-pages { padding-inline: 8px; }
+  #hnt-settings fieldset { padding-inline: 8px; }
+  #hnt-settings label:has(> :is(select, textarea, input:not([type="checkbox"], [type="color"]))) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  #hnt-settings label > :is(select, textarea) { width: 100%; max-width: 100%; }
+  #hnt-settings .hnt-theme-color-row label { flex-direction: row; align-items: center; }
+}

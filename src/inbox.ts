@@ -16,7 +16,7 @@ function labeled<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return node;
 }
 
-export function setupInbox({ rows, table, paging }: StoryListing) {
+export function setupInbox({ rows, table, paging }: StoryListing, updateReader: (frame: HTMLIFrameElement) => void) {
   const host = element('section');
   host.id = 'hnt-inbox';
   const shadow = host.attachShadow({ mode: 'open' });
@@ -163,6 +163,7 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
         status.hidden = false;
         return;
       }
+      updateReader(next);
       status.hidden = true;
       standalone.href = doc.URL;
       shortcuts.listenIn(doc);
@@ -193,7 +194,7 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
   });
 
   let previousLayout = '';
-  return () => {
+  return (preview = false) => {
     const isExplorer = settings.layout === 'explorer';
     const changed = previousLayout !== settings.layout;
     previousLayout = settings.layout;
@@ -201,7 +202,10 @@ export function setupInbox({ rows, table, paging }: StoryListing) {
     shortcuts.refresh();
     document.documentElement.classList.toggle('hnt-inbox-page', enabled);
     table.classList.toggle('hnt-original-list', enabled);
+    host.hidden = !enabled;
     if (!enabled) {
+      // Detaching a live iframe would discard its discussion and any unsent chat on Cancel.
+      if (preview) return;
       frame?.remove();
       frame = undefined;
       host.remove();

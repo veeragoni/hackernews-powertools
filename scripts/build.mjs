@@ -24,7 +24,7 @@ const releasePath = `releases/${version}/hackernews-powertools.user.js`;
 const release = new URL('docs/' + releasePath, root);
 const page = new URL('docs/index.html', root);
 const html = await readFile(page, 'utf8');
-const installButton = /(<a class="primary" data-install href=")[^"]+(">Install v)[\d.]+( in Tampermonkey)/;
+const installButton = /(<a class="primary" data-install href=")[^"]+(">Install userscript v)[\d.]+(<\/a>)/;
 if (!installButton.test(html)) throw new Error('Missing install button in docs/index.html.');
 const updatedPage = html.replace(installButton, (_, before, label, after) => before + releasePath + label + version + after);
 

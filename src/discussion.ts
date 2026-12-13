@@ -150,9 +150,9 @@ function addThreadOverview(tools: HTMLElement, workspace: HTMLElement) {
     const items = document.createDocumentFragment();
     for (const [href, { firstComment, comments }] of shared) {
       const item = element('li');
-      const countText = comments.size === 1 ? '1 comment' : `${comments.size} comments`;
+      const mentionLabel = comments.size === 1 ? 'Source comment' : `First of ${comments.size} comments`;
       const url = link(href, href);
-      const mention = link('View a mention', `/item?id=${firstComment}`);
+      const mention = link(mentionLabel, `/item?id=${firstComment}`);
       if (settings.sharedLinksNewTab) {
         for (const anchor of [url, mention]) {
           anchor.target = '_blank';
@@ -161,7 +161,7 @@ function addThreadOverview(tools: HTMLElement, workspace: HTMLElement) {
       } else if (url.origin !== location.origin && window !== window.top) {
         url.target = '_top';
       }
-      item.append(url, ` · ${countText} · `, mention);
+      item.append(url, ' · ', mention);
       items.append(item);
     }
     if (!shared.size) items.append(element('li', 'No shared links found in comments.'));
@@ -233,30 +233,61 @@ function addThreadOverview(tools: HTMLElement, workspace: HTMLElement) {
     renderOverview(partial);
   }
 
-  queueMicrotask(() => { void loadPages(); });
+  const panel = workspace.closest('details')!;
+  if (panel.open) void loadPages();
+  else panel.addEventListener('toggle', () => {
+    if (panel.open) void loadPages();
+  });
 }
 
 let previousRenderKey = '';
 
-export function renderDiscussion() {
+// Keep the live panel, including unsent chat text, while previewing a different panel.
+let originalPanel: { node: HTMLElement; key: string; dispose?: () => void } | undefined;
+
+export function renderDiscussion(preview = false) {
   if (location.pathname !== '/item') return;
 
   const main = document.querySelector('#hnmain');
   if (!main) return;
-  const existing = document.getElementById('hn-tools-panel');
-  const { threadChatLayout, ...otherSettings } = settings;
-  const renderKey = JSON.stringify([location.href, otherSettings]);
-  if (existing && existing.dataset.chatLayout !== threadChatLayout && previousRenderKey === renderKey) {
+  let existing = document.getElementById('hn-tools-panel');
+  const { threadChatLayout } = settings;
+  const renderKey = JSON.stringify([location.href, settings.highlightOP, settings.discussion, settings.discussionOpen,
+    settings.threadSummary, settings.summaryMode, settings.summaryLength, settings.threadChat, settings.rememberThreadChat,
+    settings.chatEnterToSend, settings.chatPanelGateway, settings.chatPanelModel, settings.participantCount,
+    settings.sharedLinks, settings.sharedLinksNewTab, settings.users, settings.userSort, settings.userLimit,
+    settings.threads, settings.threadSort, settings.threadLimit, settings.timeline, settings.timelineSort, settings.timelineOpen]);
+  let restored = false;
+  if (originalPanel && originalPanel.key === renderKey) {
+    disposeDiscussionAI?.();
+    existing?.remove();
+    existing = originalPanel.node;
+    main.querySelector('.comment-tree')?.before(existing);
+    disposeDiscussionAI = originalPanel.dispose;
+    originalPanel = undefined;
+    restored = true;
+  } else if (!preview && originalPanel) {
+    originalPanel.dispose?.();
+    originalPanel = undefined;
+  }
+  if (!restored && previousRenderKey === renderKey) {
+    if (!existing || existing.dataset.chatLayout === threadChatLayout) return;
     existing.dataset.chatLayout = threadChatLayout;
     const chat = existing.querySelector<HTMLDetailsElement>('#hnt-thread-chat');
     if (chat && threadChatLayout === 'split') chat.open = true;
     return;
   }
+  if (!restored) {
+    if (preview && existing && !originalPanel) {
+      originalPanel = { node: existing, key: previousRenderKey, dispose: disposeDiscussionAI };
+    } else {
+      disposeDiscussionAI?.();
+    }
+    disposeDiscussionAI = undefined;
+    existing?.remove();
+  }
   previousRenderKey = renderKey;
-  disposeDiscussionAI?.();
-  disposeDiscussionAI = undefined;
-  existing?.remove();
-  for (const badge of main.querySelectorAll('.hnt-owned-op')) badge.remove();
+  for (const badge of main.querySelectorAll(':is(.fatitem, .comment-tree) .hnt-owned-op')) badge.remove();
 
   const submission = main.querySelector('.fatitem');
   const op = submission?.querySelector('.titleline')
@@ -310,11 +341,15 @@ export function renderDiscussion() {
     }
   }
 
+  if (restored && existing) {
+    existing.dataset.chatLayout = threadChatLayout;
+    return;
+  }
   if (!settings.threadChat && !settings.threadSummary && !settings.participantCount && !settings.sharedLinks && (!settings.discussion || !comments.length)) return;
 
   const tools = element('details');
   tools.id = 'hn-tools-panel';
-  tools.open = true;
+  tools.open = settings.discussionOpen;
   tools.append(element('summary', 'Hacker News tools'));
   tools.dataset.chatLayout = threadChatLayout;
   const workspace = element('div');
@@ -331,7 +366,7 @@ export function renderDiscussion() {
   panel.id = 'hn-discussion-tools';
   panel.open = settings.discussionOpen;
   panel.append(
-    element('summary', `Discussion tools · ${comments.length} comments`),
+    element('summary', 'Discussion tools'),
     element('p', 'Counts cover comments loaded on this page.'),
   );
 

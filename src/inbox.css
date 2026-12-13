@@ -4,6 +4,7 @@
   color: var(--hnt-text);
   font: 14px/1.45 system-ui, sans-serif;
 }
+:host([hidden]) { display: none; }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .inbox {

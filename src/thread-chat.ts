@@ -1,3 +1,4 @@
+import { openAISettings } from './chatpanel-settings.js';
 import { discussionHistory, type ChatTurn } from './chat-history.js';
 import { readPrompt } from './chat-stream.js';
 import { untilAborted } from './abort.js';
@@ -14,7 +15,7 @@ const instruction = 'Answer the user about this Hacker News discussion using onl
 export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSummary: () => string) {
   const section = element('details');
   section.id = 'hnt-thread-chat';
-  section.open = settings.threadChatLayout === 'split';
+  section.open = settings.discussionOpen && settings.threadChatLayout === 'split';
   const log = element('div');
   log.className = 'hnt-chat-transcript';
   log.setAttribute('role', 'log');
@@ -143,10 +144,7 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
     sync();
   });
   question.addEventListener('input', sync);
-  setup.addEventListener('click', () => {
-    document.querySelector<HTMLButtonElement>('#hnt-settings-button')?.click();
-    document.querySelector<HTMLSelectElement>('#hnt-chatpanel-model:not(:disabled)')?.focus();
-  });
+  setup.addEventListener('click', openAISettings);
   clear.addEventListener('click', () => {
     if (store) {
       try { store.clear(); } catch { storageFailure(); return; }

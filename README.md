@@ -67,9 +67,9 @@ Press **N / P** to focus the next or previous visible comment. Use **. / ,** to 
 
 Select **Shortcuts** in the discussion header or press **?** for the key list. The **H to go home** link also works with a click or tap.
 
-Enable **Start with the panel expanded** to open Discussion tools and Shared links together. The comment timeline has its own expansion setting and starts collapsed by default.
+Enable **Start with Hacker News tools expanded** to open Discussion tools and Shared links together. The comment timeline has its own expansion setting and starts collapsed by default.
 
-In **Hacker News tools → Shared links**, selecting a URL or **View a mention** opens it in a new tab so you can keep reading. Change this under **HN settings → Hacker News tools → Open shared links and mentions in a new tab**.
+In **Hacker News tools → Shared links**, selecting a URL or its source comment opens it in a new tab so you can keep reading. Change this under **HN settings → Hacker News tools → Open shared links and mentions in a new tab**.
 
 ## Summarize or chat with a discussion
 
@@ -104,7 +104,7 @@ A profile stores the reading and discussion settings, favicon preferences, and T
 
 ## Configure story links
 
-Open **HN settings → Story links**. You can turn off either feature, adjust the hover delay, reader width, text size and comment length, or choose a favicon size and provider. You can also choose how many threads appear initially and whether moving the pointer away closes the reader. Select **Save changes** to apply your choices.
+Open **HN settings → Story links**. You can turn off either feature, adjust the hover delay, reader width, text size and comment length, or choose a favicon size and provider. You can also choose how many threads appear initially and whether moving the pointer away closes the reader. The page previews your choices as you edit. Select **Save changes** to keep them.
 
 ![Story links settings for website favicons and comment previews](docs/screenshots/story-settings.png)
 
@@ -112,7 +112,7 @@ Favicons default to 16 px. As a story approaches the viewport, the script sends 
 
 ## Appearance and discussion tools
 
-HN settings also lets you choose a light, dark, or system theme, edit palettes in **Theme Studio**, adjust reading and touch controls, and highlight the original poster. On a discussion page, expand **Hacker News tools** to see participant counts, shared links, commenter and thread rankings, or a timeline.
+HN settings also lets you choose a light, dark, or system theme, edit palettes in **Theme Studio**, adjust reading and touch controls, and highlight the original poster. Choose a section in the settings sidebar, or use the section picker on a narrow screen. The HN page behind the dialog updates as you edit. Select **View page** to see the whole preview, then **Back to settings** to continue editing. **Save changes** keeps your edits. Cancel, Escape, or a click outside the dialog restores the previous settings. On a discussion page, **Hacker News tools** starts collapsed. Expand **Hacker News tools** to see participant counts, shared links, commenter and thread rankings, or a timeline.
 
 ## Develop and build
 

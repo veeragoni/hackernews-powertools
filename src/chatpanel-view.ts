@@ -1,3 +1,4 @@
+import { openAISettings } from './chatpanel-settings.js';
 import { renderMarkdown } from './ai-markdown.js';
 import { summaryLines, type ReadThread } from './discussion-context.js';
 import { untilAborted } from './abort.js';
@@ -16,10 +17,7 @@ export function addChatPanel(section: HTMLElement, readThread: ReadThread, saveS
   const setup = element('button', 'Open AI settings');
   setup.type = 'button';
   setup.hidden = !!model;
-  setup.addEventListener('click', () => {
-    document.querySelector<HTMLButtonElement>('#hnt-settings-button')?.click();
-    document.querySelector<HTMLSelectElement>('#hnt-chatpanel-model')?.focus();
-  });
+  setup.addEventListener('click', openAISettings);
   const output = element('div');
   output.className = 'hnt-summary-output';
   section.append(status, button, setup, output);

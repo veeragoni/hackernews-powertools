@@ -2,7 +2,7 @@ import { element } from './hn.js';
 import type { Settings } from './settings.js';
 import { type Palette, type ColorRole, type Palettes, roles, colorRoles, presets, presetPalette, autoMatch, readPalettes, setPalette, contrast, systemTheme } from './palette.js';
 
-export function themeStudio(container: HTMLElement, theme: { value: string }, accent: HTMLElement & { value: string }) {
+export function themeStudio(container: HTMLElement, theme: { value: string }, accent: HTMLElement & { value: string }, onPaletteChange: () => void) {
   const slot = element('select');
   slot.add(new Option('Light', 'light'));
   slot.add(new Option('Dark', 'dark'));
@@ -39,6 +39,9 @@ export function themeStudio(container: HTMLElement, theme: { value: string }, ac
   container.append(auto);
 
   const inputs = new Map<ColorRole, { hex: HTMLInputElement; swatch: HTMLInputElement }>();
+  const colors = element('div');
+  colors.className = 'hnt-palette-colors';
+  container.append(colors);
   for (const key of roles) {
     const text = colorRoles[key];
     const hex = element('input');
@@ -54,7 +57,7 @@ export function themeStudio(container: HTMLElement, theme: { value: string }, ac
     const label = element('label', text);
     label.append(hex);
     row.append(label, swatch);
-    container.append(row);
+    colors.append(row);
     inputs.set(key, { hex, swatch });
 
     hex.addEventListener('input', () => {
@@ -159,6 +162,7 @@ export function themeStudio(container: HTMLElement, theme: { value: string }, ac
     palettes[slot.value === 'dark' ? 'dark' : 'light'] = autoMatch(currentPalette());
     updateSelector('assigned');
     showPalette();
+    onPaletteChange();
   });
   saveNamed.addEventListener('click', () => {
     const key = name.value.trim();
@@ -173,6 +177,7 @@ export function themeStudio(container: HTMLElement, theme: { value: string }, ac
     palettes[slot.value === 'dark' ? 'dark' : 'light'] = palette;
     updateSelector(`saved:${key}`);
     name.value = '';
+    onPaletteChange();
     message.textContent = 'Theme added. Select Save changes to keep it.';
   });
 

@@ -76,7 +76,7 @@ export function setupProfiles(container: HTMLElement, readDraft: () => Settings,
       }
       localStorage.setItem(prefix + key, JSON.stringify(normalizeSettings(readDraft())));
       list(key);
-      message.textContent = 'Saved “' + key + '” with the settings shown below.';
+      message.textContent = 'Saved “' + key + '” with the current settings.';
     } catch {
       message.textContent = 'Browser storage could not save this profile.';
     }
