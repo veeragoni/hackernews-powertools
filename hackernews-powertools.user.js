@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.32.1
+// @version      1.33.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -1403,7 +1403,10 @@
   function pairingKey(gateway) {
     return gateway === defaultGateway ? "chatpanel-pairing" : "chatpanel-pairing:" + gateway;
   }
-  function accessError(path, response, hasToken) {
+  var appKey = /^cpk_[A-Za-z0-9_-]{43}$/;
+  var isAppKey = (token) => !!token && token.startsWith("cpk_");
+  var useAppKey = "Pairing codes work only on the gateway's own computer; for a remote gateway, paste an app key (cpk_…) from its Your apps page instead.";
+  function accessError(path, response, token) {
     const error2 = response?.error;
     if (path === "/pair") {
       if (typeof error2 === "string") {
@@ -1411,12 +1414,15 @@
         if (error2.startsWith("pairing code expired")) return "The pairing code expired. Run chatpanel-gateway pair for a fresh code.";
         if (error2.startsWith("no pairing code is active")) return "No active pairing code. Run chatpanel-gateway pair on the gateway host and paste the new code here.";
       }
-      return "ChatPanel rejected the pairing code. Generate a fresh code on the gateway host and try again.";
+      if (typeof error2 === "object" && /app key|tunnel/i.test(error2?.message ?? "")) return "This gateway is remote. " + useAppKey;
+      return "ChatPanel rejected the pairing code. Generate a fresh code on the gateway host and try again. " + useAppKey;
     }
     if (path === "/whoami") return "The code was accepted, but the gateway could not verify the browser credential.";
+    if (isAppKey(token)) return "The gateway did not accept this app key. It may have been revoked; make a new one under Your apps and select Pair browser.";
     if (typeof error2 === "object" && error2?.code === "agent_lane_token_required") {
-      return hasToken ? "The gateway rejected the saved pairing. Select Pair browser and enter a fresh CLI code." : "This agent requires pairing. Run chatpanel-gateway pair and paste the displayed code into Pair browser.";
+      return token ? "The gateway rejected the saved pairing. Select Pair browser and enter a fresh CLI code." : "This agent requires pairing. Run chatpanel-gateway pair and paste the displayed code into Pair browser.";
     }
+    if (typeof error2 === "object" && /app key/i.test(error2?.message ?? "")) return "This gateway is remote and needs an app key. Select Pair browser and paste one (cpk_…) from its Your apps page.";
     return "ChatPanel denied this request. Check access for the selected model or agent in ChatPanel.";
   }
   async function request(gateway, path, signal, body, token, onDelta) {
@@ -1454,7 +1460,7 @@
       const status = raw.status;
       if (onDelta) startReading(raw);
       const response = reading ? await untilAborted(reading, controller.signal) : raw.response;
-      if (status === 401 || status === 403) throw new Error(accessError(path, response, !!token));
+      if (status === 401 || status === 403) throw new Error(accessError(path, response, token));
       if (status < 200 || status >= 300) throw new Error(status ? "ChatPanel returned HTTP " + status + ". Check the selected model and gateway, then try again." : "Could not connect to " + gateway + ". Check the gateway URL and Tampermonkey permission.");
       return response;
     } catch (error2) {
@@ -1480,8 +1486,16 @@
     return GM.deleteValue(pairingKey(gateway));
   }
   async function pair(gateway, input, signal) {
+    const key = input.trim();
+    if (key.startsWith("cpk_")) {
+      if (!appKey.test(key)) throw new Error("That app key looks incomplete. Copy the whole cpk_… key from Your apps.");
+      await request(gateway, "/v1/models", signal, void 0, key);
+      signal.throwIfAborted();
+      await GM.setValue(pairingKey(gateway), key);
+      return "key";
+    }
     const match = input.trim().match(/^(?:Pairing code:\s*)?(\d{3})[- ]?(\d{3})(?:\s+\(one use, expires in 5 minutes\))?$/i);
-    if (!match) throw new Error("Paste the six-digit CLI code, for example 123-456 or 123456.");
+    if (!match) throw new Error("Paste the six-digit CLI code, for example 123-456, or an app key (cpk_…) for a remote gateway.");
     const code2 = match[1] + match[2];
     const result = await request(gateway, "/pair", signal, { code: code2 });
     if (!result?.token || typeof result.token !== "string") throw new Error("Pairing failed. Get a fresh six-digit code from ChatPanel.");
@@ -1489,6 +1503,7 @@
     if (identity?.paired !== true) throw new Error("The gateway accepted the code but did not recognize the browser credential. Check the running gateway before pairing again.");
     signal.throwIfAborted();
     await GM.setValue(pairingKey(gateway), result.token);
+    return "code";
   }
   async function chat(gateway, model, messages, signal, onDelta) {
     const response = await request(
@@ -1565,7 +1580,7 @@
       model.value = value;
     }
     function hint() {
-      status.textContent = agents.has(model.value) && forget.hidden ? "To use this agent, run chatpanel-gateway pair and select Pair browser." : "";
+      status.textContent = agents.has(model.value) && forget.hidden ? "To use this agent, select Pair browser: a code from chatpanel-gateway pair, or an app key from a remote gateway's Your apps." : "";
     }
     action("Load models", async (signal, base2) => {
       status.textContent = "Loading ChatPanel models…";
@@ -1579,13 +1594,13 @@
       status.textContent = available.length ? "Choose a model or agent, then save changes." : "No chat models are available in the gateway.";
     });
     action("Pair browser", async (signal, base2) => {
-      const code2 = window.prompt("Paste the code from chatpanel-gateway pair for " + base2 + ". You can include the hyphen.")?.trim();
+      const code2 = window.prompt("Pair with " + base2 + ": paste the code from chatpanel-gateway pair (you can include the hyphen), or for a remote gateway an app key (cpk_…) from its Your apps page.")?.trim();
       if (!code2) return;
       status.textContent = "Verifying pairing with ChatPanel…";
-      await pair(base2, code2, signal);
+      const kind = await pair(base2, code2, signal);
       signal.throwIfAborted();
       forget.hidden = false;
-      status.textContent = "This browser is paired with ChatPanel.";
+      status.textContent = kind === "key" ? "This browser uses the app key for ChatPanel." : "This browser is paired with ChatPanel.";
     });
     const forget = action("Forget pairing", async (signal, base2) => {
       await forgetPairing(base2);

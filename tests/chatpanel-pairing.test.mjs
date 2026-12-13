@@ -99,3 +99,58 @@ test('gateway addresses preserve proxy prefixes and reject embedded credentials,
     assert.throws(() => gatewayURL(value));
   }
 });
+
+// A remote gateway through a tunnel refuses pairing codes; an app key from its Your apps page is the credential instead.
+const key = 'cpk_' + 'A1b2_C3d-'.repeat(4) + 'E4f5G6h';
+const tailnet = 'https://gateway.example';
+function fixed(status, response) {
+  const calls = [];
+  globalThis.GM.xmlHttpRequest = async options => { calls.push(options); return { status, response }; };
+  return calls;
+}
+
+test('an app key is checked against the model list and kept as the credential, with no pairing call', async () => {
+  const { calls, saved } = gateway();
+  assert.equal(await pair(tailnet, '  ' + key + '\n', new AbortController().signal), 'key');
+  assert.deepEqual(calls.map(c => [c.url, c.method]), [[tailnet + '/v1/models', 'GET']]);
+  assert.equal(calls[0].headers.Authorization, 'Bearer ' + key);
+  assert.equal(await pairedToken(tailnet), key);
+  assert.equal(saved.size, 1);
+  const sent = fixed(200, { choices: [{ message: { content: 'ok' } }] });
+  assert.equal(await chat(tailnet, 'claude-code', [], new AbortController().signal), 'ok');
+  assert.equal(sent[0].headers.Authorization, 'Bearer ' + key);
+});
+
+test('a six-digit code still reports itself as a code', async () => {
+  gateway();
+  assert.equal(await pair(local, '012-345', new AbortController().signal), 'code');
+});
+
+test('a cut-off app key spends no gateway attempt', async () => {
+  const { calls } = gateway();
+  await assert.rejects(pair(tailnet, key.slice(0, -1), new AbortController().signal), /incomplete/);
+  await assert.rejects(pair(tailnet, key + '=', new AbortController().signal), /incomplete/);
+  assert.equal(calls.length, 0);
+});
+
+test('a revoked app key is named as such and does not replace the saved credential', async () => {
+  const { saved } = gateway();
+  saved.set('chatpanel-pairing:' + tailnet, 'previous-fixture');
+  fixed(403, { error: { message: 'through the tailnet this route needs an app key', type: 'forbidden' } });
+  await assert.rejects(pair(tailnet, key, new AbortController().signal), /did not accept this app key/);
+  assert.equal(saved.get('chatpanel-pairing:' + tailnet), 'previous-fixture');
+});
+
+test('a tunnel refusing a pairing code points to an app key', async () => {
+  gateway();
+  fixed(403, { error: { message: 'this gateway answers a tunnel only on its Link path (/v1/link) and, with an app key, its model API', type: 'forbidden' } });
+  await assert.rejects(pair(tailnet, '012345', new AbortController().signal), /This gateway is remote\. .*app key \(cpk_…\)/);
+  fixed(403, null); // a page in front of the gateway that answers HTML
+  await assert.rejects(pair(tailnet, '012345', new AbortController().signal), /rejected the pairing code\. .*app key/);
+});
+
+test('an unpaired model list on a remote gateway says it needs an app key', async () => {
+  gateway();
+  fixed(403, { error: { message: 'through the tailnet this route needs an app key — make one on the gateway', type: 'forbidden' } });
+  await assert.rejects(listModels(tailnet, new AbortController().signal), /remote and needs an app key/);
+});

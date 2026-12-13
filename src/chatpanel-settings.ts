@@ -64,7 +64,7 @@ export function chatPanelSettings(parent: HTMLElement, dialog: HTMLDialogElement
   }
   function hint() {
     status.textContent = agents.has(model.value) && forget.hidden
-      ? 'To use this agent, run chatpanel-gateway pair and select Pair browser.'
+      ? 'To use this agent, select Pair browser: a code from chatpanel-gateway pair, or an app key from a remote gateway\'s Your apps.'
       : '';
   }
   action('Load models', async (signal, base) => {
@@ -79,13 +79,14 @@ export function chatPanelSettings(parent: HTMLElement, dialog: HTMLDialogElement
     status.textContent = available.length ? 'Choose a model or agent, then save changes.' : 'No chat models are available in the gateway.';
   });
   action('Pair browser', async (signal, base) => {
-    const code = window.prompt('Paste the code from chatpanel-gateway pair for ' + base + '. You can include the hyphen.')?.trim();
+    const code = window.prompt('Pair with ' + base + ': paste the code from chatpanel-gateway pair (you can include the hyphen), ' +
+      'or for a remote gateway an app key (cpk_…) from its Your apps page.')?.trim();
     if (!code) return;
     status.textContent = 'Verifying pairing with ChatPanel…';
-    await pair(base, code, signal);
+    const kind = await pair(base, code, signal);
     signal.throwIfAborted();
     forget.hidden = false;
-    status.textContent = 'This browser is paired with ChatPanel.';
+    status.textContent = kind === 'key' ? 'This browser uses the app key for ChatPanel.' : 'This browser is paired with ChatPanel.';
   });
   const forget = action('Forget pairing', async (signal, base) => {
     await forgetPairing(base);
