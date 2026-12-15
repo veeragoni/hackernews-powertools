@@ -1,3 +1,4 @@
+import { chooseView } from './hn-lists.js';
 import { explorerPages } from './explorer-pages.js';
 import { storyTypeFeeds } from './explorer-sections.js';
 import { storyTitle } from './story-listing.js';
@@ -130,6 +131,7 @@ export function storyExplorer<T extends ExplorerStory>(stories: T[], rows: HTMLE
       view = value;
       focusedGroup = '';
       apply();
+      chooseView({ layout: 'explorer', explorerView: value });
     });
     views.append(button);
   }
@@ -236,11 +238,12 @@ export function storyExplorer<T extends ExplorerStory>(stories: T[], rows: HTMLE
   }
   return { rail, toolbar, search, setStories, pending, refreshFeedCounts, refresh() {
     refreshFeedCounts();
-    if (defaultView !== settings.explorerView || defaultRelation !== settings.graphRelation) {
-      defaultView = settings.explorerView;
-      defaultRelation = settings.graphRelation;
-      view = defaultView;
-      relation.value = defaultRelation;
+    if (defaultView !== settings.explorerView) {
+      defaultView = view = settings.explorerView;
+      focusedGroup = '';
+    }
+    if (defaultRelation !== settings.graphRelation) {
+      relation.value = defaultRelation = settings.graphRelation;
       focusedGroup = '';
     }
     if (defaultSort !== settings.explorerSort) {

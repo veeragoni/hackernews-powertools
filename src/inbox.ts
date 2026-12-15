@@ -1,4 +1,5 @@
 import { discussionGuide, postingTime } from './discussion-guide.js';
+import { jobsGuide } from './jobs-guide.js';
 import { nativeStoryList, nativeStoryRows } from './native-story-list.js';
 import { explorerSection } from './explorer-sections.js';
 import { explorerPages } from './explorer-pages.js';
@@ -98,7 +99,7 @@ export function setupInbox({ rows, table, paging, section }: StoryListing, updat
   let frame: HTMLIFrameElement | undefined;
   let batch = stories;
   const renderNative = nativeStoryList(stories);
-  const refreshGuide = discussionGuide(table, signal);
+  const refreshGuide = (section.path === '/jobs' ? jobsGuide : discussionGuide)(table, signal);
   let visible = stories;
   let opening = '';
   function updateTotal() {

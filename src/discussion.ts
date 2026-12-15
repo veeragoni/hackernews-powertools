@@ -2,6 +2,9 @@ import { element, link, profileLink, copyCommentBody, nextCommentPage } from './
 import { choices, settings, storageKey } from './settings.js';
 import { addThreadChat } from './thread-chat.js';
 import type { CollectedComment, ReadThread, SharedLink } from './discussion-context.js';
+import { postingTime } from './discussion-guide.js';
+import { commentText } from './comment-list.js';
+import { addThreadInsights } from './thread-insights.js';
 import { addThreadSummary } from './thread-summary.js';
 
 let disposeDiscussionAI: (() => void) | undefined;
@@ -15,6 +18,7 @@ interface DiscussionComment {
   permalink?: string;
   timestamp: string;
   replies: number;
+  parent?: DiscussionComment;
 }
 interface Commenter { name: string; href: string; posts: DiscussionComment[] }
 
@@ -273,7 +277,7 @@ export function renderDiscussion(preview = false) {
   const renderKey = JSON.stringify([location.href, settings.highlightOP, settings.discussion, settings.discussionOpen,
     settings.threadSummary, settings.summaryMode, settings.summaryLength, settings.threadChat, settings.rememberThreadChat,
     settings.chatEnterToSend, settings.chatPanelGateway, settings.chatPanelModel, settings.participantCount,
-    settings.sharedLinks, settings.sharedLinksNewTab, settings.users, settings.userSort, settings.userLimit,
+    settings.sharedLinks, settings.sharedLinksNewTab, settings.threadInsights, settings.users, settings.userSort, settings.userLimit,
     settings.threads, settings.threadSort, settings.threadLimit, settings.timeline, settings.timelineSort, settings.timelineOpen]);
   let restored = false;
   if (originalPanel && originalPanel.key === renderKey) {
@@ -305,6 +309,7 @@ export function renderDiscussion(preview = false) {
     existing?.remove();
   }
   previousRenderKey = renderKey;
+  for (const row of main.querySelectorAll('.hnt-insight-match')) row.classList.remove('hnt-insight-match');
   for (const badge of main.querySelectorAll(':is(.fatitem, .comment-tree) .hnt-owned-op')) badge.remove();
 
   const submission = main.querySelector('.fatitem');
@@ -320,6 +325,7 @@ export function renderDiscussion(preview = false) {
   const threads: DiscussionComment[] = [];
   const users = new Map<string, Commenter>();
   let root: DiscussionComment | null = null;
+  const ancestors: DiscussionComment[] = [];
 
   for (const row of tree.querySelectorAll('tr.comtr[id]')) {
     const author = row.querySelector('.comhead')?.querySelector<HTMLAnchorElement>(profileLink);
@@ -329,7 +335,8 @@ export function renderDiscussion(preview = false) {
     const isOP = Boolean(author && author.href === op?.href);
     if (isOP) updateOP(author, 'OP', true);
 
-    const comment = {
+    const level = Number(depth) || 0;
+    const comment: DiscussionComment = {
       id: row.id,
       author,
       body,
@@ -340,7 +347,10 @@ export function renderDiscussion(preview = false) {
         /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/,
       )?.[0] || '',
       replies: 0,
+      parent: level ? ancestors[level - 1] : undefined,
     };
+    ancestors[level] = comment;
+    ancestors.length = level + 1;
 
     if (depth === '0') {
       root = comment;
@@ -398,6 +408,28 @@ export function renderDiscussion(preview = false) {
     }
     if (!shown.length) list.append(element('li', emptyText));
     panel.append(element('strong', title), list);
+  }
+
+  function commentEntry({ id, author, body, isOP, age, timestamp, parent }: DiscussionComment) {
+    const entry = element('article');
+    entry.append(author ? link(author.textContent.trim(), author.href) : 'Unknown author');
+    if (isOP && settings.highlightOP) entry.append(makeBadge('OP'));
+    const jump = link(age || 'Original comment', `#${id}`);
+    if (timestamp) jump.title = timestamp;
+    entry.append(' · ', jump);
+    const repliedTo = parent?.author?.textContent.trim();
+    if (repliedTo) entry.append(' · replying to ', link(repliedTo, `#${parent!.id}`));
+    entry.append(copyCommentBody(body!));
+    return entry;
+  }
+
+  if (settings.threadInsights) {
+    addThreadInsights(panel, comments.map(comment => ({
+      ...comment,
+      ...commentText(comment.body!, comment.author),
+      parentId: comment.parent?.id,
+      postedAt: postingTime(comment.timestamp),
+    })), commentEntry);
   }
 
   if (settings.users) {
@@ -463,17 +495,7 @@ export function renderDiscussion(preview = false) {
       const entries = document.createDocumentFragment();
       const direction = sort.value === 'newest' ? -1 : 1;
       const ordered = [...comments].sort((a, b) => compareDate(a, b, direction));
-
-      for (const { id, author, body, isOP, age, timestamp } of ordered) {
-        const entry = element('article');
-        entry.append(author ? link(author.textContent.trim(), author.href) : 'Unknown author');
-        if (isOP && settings.highlightOP) entry.append(makeBadge('OP'));
-        const jump = link(age || 'Original comment', `#${id}`);
-        if (timestamp) jump.title = timestamp;
-
-        entry.append(' · ', jump, copyCommentBody(body!));
-        entries.append(entry);
-      }
+      for (const comment of ordered) entries.append(commentEntry(comment));
       list.replaceChildren(entries);
       list.scrollTop = 0;
     }
@@ -499,7 +521,7 @@ export function renderDiscussion(preview = false) {
     renderIfOpen();
   }
 
-  if (!settings.users && !settings.threads && !settings.timeline) {
+  if (!settings.threadInsights && !settings.users && !settings.threads && !settings.timeline) {
     panel.append(element('p', 'Turn on a discussion tool in HN settings.'));
   }
   overview.append(panel);

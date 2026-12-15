@@ -7,6 +7,17 @@ export const explorerSections = [
   { path: '/jobs', label: 'Jobs', key: 'explorerJobsCount' },
   { path: '/best', label: 'Best', key: 'explorerBestCount' },
   { path: '/shownew', label: 'Show new', key: 'explorerShowNewCount' },
+  { path: '/active', label: 'Active', key: 'explorerActiveCount' },
+  { path: '/launches', label: 'Launches', key: 'explorerLaunchesCount' },
+  { path: '/asknew', label: 'Ask new', key: 'explorerAskNewCount' },
+  { path: '/classic', label: 'Classic front page', key: 'explorerClassicCount' },
+  { path: '/pool', label: 'Second-chance pool', key: 'explorerPoolCount' },
+  { path: '/invited', label: 'Invited', key: 'explorerInvitedCount' },
+  { path: '/noobstories', label: 'New accounts', key: 'explorerNoobCount' },
+  { path: '/favorites', label: 'Favorites', key: 'explorerFavoritesCount' },
+  { path: '/upvoted', label: 'Upvoted', key: 'explorerUpvotedCount' },
+  { path: '/hidden', label: 'Hidden', key: 'explorerHiddenCount' },
+  { path: '/submitted', label: 'Submissions', key: 'explorerSubmittedCount' },
 ] as const;
 
 export function explorerSection(path: string) {

@@ -114,10 +114,32 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 }
+#hnmain .hnt-lists button { margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-underline-offset: 2px; cursor: pointer; }
+#hnmain .pagetop button[aria-pressed=true] { font-weight: bold; text-decoration: underline; }
+#hnmain .pagetop button:is(:hover, :focus-visible) { text-decoration: underline; }
+#hnmain .pagetop { font-size: 15px; line-height: 1.6; }
+#hnmain .pagetop :is(#hnt-settings-button, #hnt-classic-shortcuts) { margin-inline-start: .15em; }
+#hnmain :is(#hnt-settings-button, #hnt-classic-shortcuts)::before { content: '|'; display: inline-block; margin-inline-end: .4em; }
+#hnmain .pagetop .hnt-discussion-shortcuts { font-size: inherit; }
+#hnmain .hnt-lists {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px;
+  margin: 0; padding: 2px 4px 5px 27px;
+}
+#hnmain .hnt-lists > div { display: flex; flex-wrap: wrap; margin-inline-start: -.58em; clip-path: inset(0 0 0 .3em); }
+#hnmain .hnt-lists span { position: relative; padding-inline: .58em; white-space: nowrap; }
+#hnmain .hnt-lists span::before { content: '|'; position: absolute; inset-inline-start: -.22em; }
+@media (min-width: 751px) {
+  /* One width for the site name and the row labels lines up every row of links. */
+  #hnmain .hnname { display: inline-block; width: 124px; margin: 0; }
+  #hnmain .hnt-lists { grid-template-columns: 124px minmax(0, 1fr); column-gap: 0; }
+}
+@media (max-width: 750px) {
+  #hnmain .hnt-lists > div { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+}
+#hnmain .pagetop [aria-current=page] { font-weight: bold; text-decoration: underline; text-underline-offset: 2px; }
 
 #hnt-settings {
   box-sizing: border-box;

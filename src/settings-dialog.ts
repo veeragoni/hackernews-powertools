@@ -130,9 +130,12 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
   const listOptions = group(layout, 'Story list');
   addField(listOptions, 'layout', 'Story list view', choices.layout);
   addField(listOptions, 'classicKeys', 'Enable classic keyboard shortcuts');
-  addField(listOptions, 'classicGuide', 'Show discussion guide in wide Classic view');
+  addField(listOptions, 'classicGuide', 'Show discussion and jobs guides in wide Classic view');
+  addField(listOptions, 'storyInsights', 'Show story insights in the discussion guide');
+  addField(listOptions, 'commentInsights', 'Show insights beside comment lists on wide screens');
   storyCount(listOptions, 'classicGuideCount', 'Threads in the discussion guide', true);
   const explorerOptions = group(layout, 'Story explorer');
+  explorerOptions.append(element('p', 'These apply when the story list view is Story explorer.'));
   addField(explorerOptions, 'explorerView', 'Explorer default view', choices.explorerView);
   addField(explorerOptions, 'graphRelation', 'Default graph grouping', choices.graphRelation);
   addField(explorerOptions, 'explorerSort', 'Explorer default sort', choices.explorerSort);
@@ -218,6 +221,7 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
 
   addField(panelOptions, 'discussionOpen', 'Start with Hacker News tools expanded');
   const toolOptions = group(tools, 'Rankings and timeline');
+  addField(toolOptions, 'threadInsights', 'Show discussion insights');
   addField(toolOptions, 'users', 'Show commenter rankings');
   addField(toolOptions, 'threads', 'Show thread rankings');
   addField(toolOptions, 'timeline', 'Show the timeline');
@@ -262,9 +266,6 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
     fields.get('summaryMode')!.disabled = !aiEnabled;
     chatPanel.group.disabled = !aiEnabled || fields.get('summaryMode')!.value === 'browser';
     fields.get('sharedLinksNewTab')!.disabled = !(fields.get('sharedLinks') as HTMLInputElement).checked;
-    for (const key of ['explorerView', 'graphRelation', 'explorerSort'] as const) {
-      fields.get(key)!.disabled = fields.get('layout')!.value !== 'explorer';
-    }
     fields.get('classicKeys')!.disabled = fields.get('layout')!.value !== 'classic';
     for (const key of ['inboxWidth', 'inboxDensity', 'inboxKeys', 'inboxCSS'] as const) {
       fields.get(key)!.disabled = fields.get('layout')!.value === 'classic';
@@ -335,10 +336,13 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
     else navigation.querySelector<HTMLButtonElement>('[aria-current]')?.focus();
   }
   opener.addEventListener('click', openSettings);
-  document.addEventListener('hnt-open-guide-settings', () => {
+  document.addEventListener('hnt-open-guide-settings', event => {
     openSettings();
     selectSection(layout.id);
-    fields.get('classicGuideCount')!.focus();
+    const field = fields.get((event as CustomEvent<SettingKey>).detail)!;
+    const details = field.closest('details');
+    if (details) details.open = true;
+    field.focus();
   });
 
   form.addEventListener('invalid', event => {

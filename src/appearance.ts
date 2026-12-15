@@ -3,12 +3,13 @@ import { accentColor, readableText, systemTheme, setPalette } from './palette.js
 import { settings } from './settings.js';
 import css from './base.css';
 import guideCSS from './discussion-guide.css';
+import insightsCSS from './insights.css';
 import shortcutHelpCSS from './shortcut-help.css';
 import faviconCSS from './favicon.css';
 
 const style = element('style');
 style.id = 'hn-tools-v17-style';
-style.textContent = css + guideCSS + faviconCSS + shortcutHelpCSS;
+style.textContent = css + guideCSS + insightsCSS + faviconCSS + shortcutHelpCSS;
 
 export function applyAppearance() {
   const root = document.documentElement;

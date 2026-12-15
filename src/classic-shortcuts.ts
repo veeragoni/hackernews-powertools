@@ -27,7 +27,7 @@ export function setupClassicShortcuts({ table, paging }: StoryListing, peek: Ret
     if (key !== 'h' && target.closest('#hnt-comment-peek')) return;
     const stories = [...table.querySelectorAll<HTMLTableRowElement>('tr.athing[id]')].flatMap(row => {
       const title = row.querySelector<HTMLAnchorElement>('.titleline > a[href]');
-      return title && /^\d+$/.test(row.id) ? [{ row, title }] : [];
+      return title && !row.hidden && /^\d+$/.test(row.id) ? [{ row, title }] : [];
     });
     if (!stories.length) return;
     const row = target.closest('tr');

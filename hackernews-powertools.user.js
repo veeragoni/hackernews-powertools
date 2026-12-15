@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.34.1
+// @version      1.35.0
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -28,24 +28,33 @@
       __defProp(target, name, { get: all[name], enumerable: true });
   };
 
-  // src/feed-document.ts
-  var recent = /* @__PURE__ */ new Map();
-  async function feedDocument(href, signal) {
-    signal.throwIfAborted();
-    const cached = recent.get(href);
-    let html;
-    if (cached && Date.now() - cached.time < 3e4) {
-      html = cached.html;
-    } else {
-      const response = await fetch(href, { signal, mode: "same-origin", redirect: "error" });
-      if (!response.ok) throw new Error("Could not load the HN feed");
-      html = await response.text();
-      signal.throwIfAborted();
-      recent.delete(href);
-      recent.set(href, { html, time: Date.now() });
-      if (recent.size > 24) recent.delete(recent.keys().next().value);
+  // src/hn.ts
+  var profileLink = 'a[href^="user?id="], a[href^="/user?id="]';
+  function element(tag, text2) {
+    const node = document.createElement(tag);
+    if (text2 !== void 0) node.textContent = text2;
+    return node;
+  }
+  function link(text2, href) {
+    const anchor = element("a", text2);
+    anchor.href = href;
+    return anchor;
+  }
+  function copyCommentBody(body) {
+    const copy = body.cloneNode(true);
+    copy.removeAttribute("id");
+    for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+    return copy;
+  }
+  function nextCommentPage(page, currentURL) {
+    for (const anchor of page.querySelectorAll("a.morelink[href]")) {
+      const next = new URL(anchor.getAttribute("href"), currentURL);
+      if (next.origin === currentURL.origin && next.pathname === "/item" && next.searchParams.get("id") === currentURL.searchParams.get("id") && /^\d+$/.test(next.searchParams.get("p") || "")) {
+        next.hash = "";
+        return next;
+      }
     }
-    return new DOMParser().parseFromString(html, "text/html");
+    return null;
   }
 
   // src/explorer-sections.ts
@@ -57,7 +66,18 @@
     { path: "/show", label: "Show", key: "explorerShowCount" },
     { path: "/jobs", label: "Jobs", key: "explorerJobsCount" },
     { path: "/best", label: "Best", key: "explorerBestCount" },
-    { path: "/shownew", label: "Show new", key: "explorerShowNewCount" }
+    { path: "/shownew", label: "Show new", key: "explorerShowNewCount" },
+    { path: "/active", label: "Active", key: "explorerActiveCount" },
+    { path: "/launches", label: "Launches", key: "explorerLaunchesCount" },
+    { path: "/asknew", label: "Ask new", key: "explorerAskNewCount" },
+    { path: "/classic", label: "Classic front page", key: "explorerClassicCount" },
+    { path: "/pool", label: "Second-chance pool", key: "explorerPoolCount" },
+    { path: "/invited", label: "Invited", key: "explorerInvitedCount" },
+    { path: "/noobstories", label: "New accounts", key: "explorerNoobCount" },
+    { path: "/favorites", label: "Favorites", key: "explorerFavoritesCount" },
+    { path: "/upvoted", label: "Upvoted", key: "explorerUpvotedCount" },
+    { path: "/hidden", label: "Hidden", key: "explorerHiddenCount" },
+    { path: "/submitted", label: "Submissions", key: "explorerSubmittedCount" }
   ];
   function explorerSection(path) {
     return explorerSections.find((section) => section.path === (path === "/" ? "/news" : path));
@@ -134,8 +154,8 @@
     return red * 0.2126 + green * 0.7152 + blue * 0.0722;
   }
   function contrast(a, b) {
-    const levels = [luminance(a), luminance(b)];
-    return (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05);
+    const levels2 = [luminance(a), luminance(b)];
+    return (Math.max(...levels2) + 0.05) / (Math.min(...levels2) + 0.05);
   }
   function readableText(background) {
     return contrast("#000000", background) >= contrast("#ffffff", background) ? "#000000" : "#ffffff";
@@ -196,6 +216,8 @@
     classicKeys: true,
     classicGuide: true,
     classicGuideCount: "5",
+    storyInsights: true,
+    commentInsights: true,
     inboxKeys: true,
     inboxDensity: "comfortable",
     inboxCSS: "",
@@ -233,6 +255,7 @@
     sharedLinksNewTab: true,
     participantCount: true,
     discussionOpen: false,
+    threadInsights: true,
     users: true,
     userSort: "most",
     userLimit: "5",
@@ -343,33 +366,783 @@
     settings = values;
   }
 
-  // src/hn.ts
-  var profileLink = 'a[href^="user?id="], a[href^="/user?id="]';
-  function element(tag, text2) {
-    const node = document.createElement(tag);
-    if (text2 !== void 0) node.textContent = text2;
-    return node;
+  // src/hn-lists.ts
+  var storyLists = [
+    ["/news", "top", "Top stories on the front page"],
+    ["/best", "best", "Highest-voted recent links"],
+    ["/active", "active", "Most active current discussions"],
+    ["/shownew", "show new", "The newest Show HN posts"],
+    ["/asknew", "ask new", "The newest Ask HN posts"],
+    ["/launches", "launches", "Launches of YC startups"],
+    ["/submitted?id=whoishiring", "who is hiring", "Monthly “Who is hiring?” threads"],
+    ["/classic", "classic", "Front page as voted by the oldest accounts"],
+    ["/pool", "pool", "Links selected for a second chance at the front page"],
+    ["/invited", "invited", "Overlooked links, invited to repost"],
+    ["/noobstories", "noob stories", "Submissions from new accounts"]
+  ];
+  var otherLists = [
+    ["/bestcomments", "best comments", "Highest-voted recent comments"],
+    ["/highlights", "highlights", "Particularly good comments from over the years"],
+    ["/noobcomments", "noob comments", "Comments from new accounts"],
+    ["/leaders", "leaders", "Users with the most karma"],
+    ["/topcolors", "top colors", "Header colors chosen by active users"]
+  ];
+  function accountLists(user) {
+    const id = "?id=" + encodeURIComponent(user);
+    return [
+      ["/favorites" + id, "favorites", "Stories you favorited (bookmarked)"],
+      ["/favorites" + id + "&comments=t", "favorite comments", "Comments you favorited"],
+      ["/upvoted" + id, "upvoted", "Stories you upvoted. Only you can see this list."],
+      ["/upvoted" + id + "&comments=t", "upvoted comments", "Comments you upvoted. Only you can see this list."],
+      ["/hidden", "hidden", "Stories you hid"],
+      ["/submitted" + id, "submissions", "Stories you submitted"],
+      ["/threads" + id, "your comments", "Your comments and their replies"]
+    ];
   }
-  function link(text2, href) {
-    const anchor = element("a", text2);
-    anchor.href = href;
-    return anchor;
+  var views = [
+    ["classic", void 0, "classic list", "Numbered list with a guide on wide screens"],
+    ["inbox", void 0, "inbox", "Story list beside the discussion"],
+    ["explorer", "cards", "explorer", "Search and filter stories as cards"],
+    ["explorer", "graph", "graph", "Stories connected by source, submitter or type"]
+  ];
+  function chooseView(detail) {
+    document.dispatchEvent(new CustomEvent("hnt-choose-view", { detail }));
   }
-  function copyCommentBody(body) {
-    const copy = body.cloneNode(true);
-    copy.removeAttribute("id");
-    for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
-    return copy;
-  }
-  function nextCommentPage(page, currentURL) {
-    for (const anchor of page.querySelectorAll("a.morelink[href]")) {
-      const next = new URL(anchor.getAttribute("href"), currentURL);
-      if (next.origin === currentURL.origin && next.pathname === "/item" && next.searchParams.get("id") === currentURL.searchParams.get("id") && /^\d+$/.test(next.searchParams.get("p") || "")) {
-        next.hash = "";
-        return next;
+  function setupLists(hasStories) {
+    const header = document.querySelector("#hnmain .pagetop")?.closest("table");
+    if (!header) return;
+    const nav = element("nav");
+    const me = document.querySelector("#hnmain .pagetop a#me");
+    const user = me && new URL(me.href).searchParams.get("id");
+    nav.className = "pagetop hnt-lists";
+    nav.setAttribute("aria-label", "More Hacker News lists");
+    const groups = [["Stories", storyLists], ["More", otherLists]];
+    if (user) groups.push(["You", accountLists(user)]);
+    const links = groups.flatMap(([name, lists]) => {
+      const row = element("div");
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", name);
+      nav.append(element("b", name), row);
+      return lists.map(([href, label, title]) => {
+        const anchor = link(label, href);
+        anchor.title = title;
+        const item = element("span");
+        item.append(anchor);
+        row.append(item);
+        return anchor;
+      });
+    });
+    const viewButtons = !hasStories ? [] : views.map(([layout, explorerView, label, title]) => {
+      const button = element("button", label);
+      button.type = "button";
+      button.title = title;
+      button.addEventListener("click", () => chooseView({ layout, explorerView }));
+      return { button, layout, explorerView };
+    });
+    if (viewButtons.length) {
+      const row = element("div");
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", "Story view");
+      for (const { button } of viewButtons) {
+        const item = element("span");
+        item.append(button);
+        row.append(item);
+      }
+      nav.append(element("b", "View"), row);
+    }
+    header.after(nav);
+    function refresh() {
+      for (const { button, layout, explorerView } of viewButtons) {
+        button.setAttribute("aria-pressed", String(settings.layout === layout && (!explorerView || settings.explorerView === explorerView)));
+      }
+      const current = new URLSearchParams(location.search);
+      const path = location.pathname === "/" ? "/news" : location.pathname;
+      for (const anchor of links) {
+        const wanted = new URLSearchParams(anchor.search);
+        if (anchor.pathname === path && ["id", "comments"].every((key) => wanted.get(key) === current.get(key))) anchor.setAttribute("aria-current", "page");
+        else anchor.removeAttribute("aria-current");
+      }
+      const label = document.querySelector("#hnmain span.pagetop > font");
+      if (label && nav.querySelector("[aria-current]")) {
+        const separator = label.previousSibling;
+        if (separator instanceof Text) separator.data = separator.data.replace(/\s*\|\s*$/, "");
+        label.remove();
       }
     }
-    return null;
+    refresh();
+    return refresh;
+  }
+
+  // src/guide-panel.ts
+  function guidePanel(table2, name, setting) {
+    const wide = matchMedia("(min-width: 1100px)");
+    const grid = element("div");
+    grid.className = "hnt-guide-layout";
+    const panel = element("aside");
+    panel.className = "hnt-guide";
+    panel.setAttribute("aria-label", name);
+    const heading2 = element("div");
+    heading2.className = "hnt-guide-heading";
+    const configure = element("button", "Settings");
+    configure.type = "button";
+    configure.setAttribute("aria-label", name + " settings");
+    configure.setAttribute("aria-haspopup", "dialog");
+    configure.setAttribute("aria-controls", "hnt-settings");
+    configure.addEventListener("click", () => document.dispatchEvent(new CustomEvent("hnt-open-guide-settings", { detail: setting })));
+    heading2.append(element("h2", name), configure);
+    const scope = element("p");
+    panel.append(heading2, scope);
+    return {
+      wide,
+      grid,
+      panel,
+      scope,
+      attach() {
+        table2.before(grid);
+        grid.append(table2, panel);
+      },
+      detach() {
+        if (grid.parentNode) grid.replaceWith(table2);
+      }
+    };
+  }
+
+  // src/facets.ts
+  var matching = (rules, text2) => rules.filter(([, rule]) => rule.test(text2)).map(([name]) => name);
+  function matchesFilters(facts, filters, except) {
+    return [...filters].every(([facet, value]) => facet === except || facts[facet].includes(value));
+  }
+  function facetCounts(all, facet, filters) {
+    const counts = /* @__PURE__ */ new Map();
+    for (const facts of all) {
+      const matches = matchesFilters(facts, filters, facet);
+      for (const value of facts[facet]) {
+        const entry = counts.get(value) || { total: 0, count: 0 };
+        entry.total++;
+        if (matches) entry.count++;
+        counts.set(value, entry);
+      }
+    }
+    return [...counts].map(([value, entry]) => ({ value, ...entry })).sort((a, b) => b.total - a.total);
+  }
+
+  // src/insights.ts
+  var plural = (count, noun, many = noun + "s") => count.toLocaleString() + " " + (count === 1 ? noun : many);
+  function insights(noun, many, repaint) {
+    const filters = /* @__PURE__ */ new Map();
+    let facts = [];
+    const root = element("div");
+    root.className = "hnt-insights";
+    const clear = element("button", "Clear filters");
+    clear.type = "button";
+    clear.className = "hnt-insights-clear";
+    const groups = element("div");
+    groups.className = "hnt-insight-groups";
+    root.append(clear, groups);
+    clear.addEventListener("click", () => {
+      filters.clear();
+      repaint();
+      groups.querySelector("button")?.focus({ preventScroll: true });
+    });
+    const counts = (facet) => facetCounts(facts, facet, filters);
+    const largest = (entries) => Math.max(1, ...entries.map(({ total }) => total));
+    function option(facet, { value, count }, className, name = value) {
+      const button = element("button");
+      button.type = "button";
+      button.className = className;
+      button.dataset.facet = facet;
+      button.dataset.value = value;
+      const selected = filters.get(facet) === value;
+      button.setAttribute("aria-pressed", String(selected));
+      button.setAttribute("aria-label", name + ": " + plural(count, noun, many));
+      button.title = name + " · " + plural(count, noun, many);
+      button.disabled = !count && !selected;
+      button.addEventListener("click", () => {
+        if (selected) filters.delete(facet);
+        else filters.set(facet, value);
+        repaint();
+      });
+      return button;
+    }
+    return {
+      root,
+      filters,
+      counts,
+      matches: (item) => matchesFilters(item, filters),
+      chosen: () => [...filters.values()].join(" · "),
+      update(next) {
+        facts = next;
+        for (const [facet, value] of filters) {
+          if (!facts.some((item) => item[facet].includes(value))) filters.delete(facet);
+        }
+      },
+      group(title, content, note) {
+        const section = element("section");
+        section.append(element("h3", title), content);
+        if (note) section.append(element("p", note));
+        return section;
+      },
+      bars(facet, entries = counts(facet)) {
+        const list2 = element("div");
+        const most = largest(entries);
+        for (const entry of entries) {
+          const button = option(facet, entry, "hnt-insight-bar");
+          const track = element("span");
+          track.className = "hnt-guide-track";
+          const bar = element("span");
+          bar.style.width = 100 * entry.count / most + "%";
+          track.append(bar);
+          button.append(element("span", entry.value), track, element("b", String(entry.count)));
+          list2.append(button);
+        }
+        return list2;
+      },
+      columns(facet, order, describe) {
+        const chart = element("div");
+        chart.className = "hnt-insight-columns";
+        chart.style.gridTemplateColumns = `repeat(${order.length}, minmax(0, 1fr))`;
+        const entries = counts(facet);
+        const most = largest(entries);
+        for (const value of order) {
+          const entry = entries.find((count) => count.value === value) || { value, count: 0, total: 0 };
+          const button = option(facet, entry, "hnt-insight-column", describe(value));
+          const bar = element("i");
+          bar.style.height = 48 * entry.count / most + "px";
+          button.append(element("b", String(entry.count)), bar, element("span", value));
+          chart.append(button);
+        }
+        return chart;
+      },
+      chips(facet, entries, describe = (value) => value) {
+        const list2 = element("div");
+        list2.className = "hnt-insight-chips";
+        const most = largest(entries);
+        for (const entry of entries) {
+          const button = option(facet, entry, "hnt-insight-chip", describe(entry.value));
+          button.style.setProperty("--tint", 6 + 30 * entry.count / most + "%");
+          button.append(element("span", entry.value), element("b", String(entry.count)));
+          list2.append(button);
+        }
+        return list2;
+      },
+      show(sections) {
+        clear.hidden = !filters.size;
+        const focused = groups.contains(document.activeElement) ? document.activeElement.dataset : void 0;
+        const { facet, value } = focused || {};
+        groups.replaceChildren(...sections);
+        if (facet) {
+          [...groups.querySelectorAll("button")].find((button) => button.dataset.facet === facet && button.dataset.value === value)?.focus({ preventScroll: true });
+        }
+      }
+    };
+  }
+  function showRows(items, visible = () => true) {
+    items.forEach((item, index) => {
+      for (const row of item.nativeRows) row.hidden = !visible(index);
+    });
+  }
+
+  // src/story-facts.ts
+  var storyAges = ["<3h", "3–6h", "6–12h", "12–24h", "1–2d", "2d+"];
+  var ageLimits = [3, 6, 12, 24, 48];
+  var discussionSizes = ["None", "1–24", "25–99", "100–299", "300+"];
+  var unclearTopic = "Other";
+  var topics = [
+    ["AI", /\b(AI|A\.I|AGI|LLMs?|GPT|ChatGPT|Claude|Gemini|DeepSeek|OpenAI|Anthropic|Mistral|Qwen\d*|Llama|MCP|agents|agentic|(coding|your|my) agent|machine learning|neural|open.(weight |source )?models?|language models?|diffusion|inference|copilot)\b/i],
+    ["Security and privacy", /\b(security|cybersecurity|hacked|hackers?|hacking|vulnerabilit(y|ies)|CVE|exploits?|malware|spyware|ransomware|breach|privacy|surveillance|encrypt\w*|certificates?|passwords?|unauthorized|backdoors?|phishing|leaks?)\b/i],
+    ["Programming", /\b(programming|Rust|Golang|Python|JavaScript|TypeScript|Java|Lisp|Haskell|Zig|Kotlin|compilers?|coding|developers?|devs|library|API|Git|GitHub|SQL|SQLite|Postgres\w*|databases?|framework|open.source|debugg\w+|WebAssembly|WASM|CSS|HTML|CLI|software engineering)\b|\bC\+\+|\bC (and|compiler|code)\b|\bGo (\d|talks|conference|module|library|generic|mutation)/i],
+    ["Systems and infrastructure", /\b(Linux|kernel|Unix|\w*BSD|Haiku|Windows|macOS|servers?|cloud|AWS|Azure|Kubernetes|Docker|containers?|networks?|DNS|TCP|UDP|SSH|Nginx|Terraform|outage|offline|service degradation|BitTorrent|IPv[46]|browsers?|virtual machines?)\b/i],
+    ["Hardware and devices", /\b(chips?|CPUs?|GPUs?|processors?|Qualcomm|Nvidia|Intel|AMD|iPhones?|MacBooks?|Macs?|Android|iOS|FPGA\w*|RISC-V|Raspberry Pi|keyboards?|phones?|robots?|batter(y|ies)|hardware|electronics|semiconductors?|sensors?)\b|\bArm\b/i],
+    ["Science and health", /\b(research|stud(y|ies)|scientists?|physics|math\w*|proofs?|biology|medical|medicine|health|healthcare|cancer|brains?|space|NASA|climate|planets?|disease|drugs?|nursing|vaccines?|NIH|syndromes?)\b/i],
+    ["Business and work", /\b(startups?|funding|IPO|acqui(re|res|red|sition)|CEOs?|layoffs?|jobs?|wages?|salar(y|ies)|markets?|economy|economics|billion|compan(y|ies)|revenue|hiring|pricing|philanthropy|banks?|wealth)\b/i],
+    ["Policy and society", /\b(laws?|courts?|judge|congress|EU|government|ministry|regulat\w+|bans?|banned|police|lawsuits?|sues?|elections?|tax(es)?|rights|birth rates?|schools?|war|antitrust|copyright|ID checks)\b/i],
+    ["Games, media and culture", /\b(games?|gaming|films?|movies?|music|books?|podcasts?|art|artists?|museums?|history|GTA|Roblox|TV|videos?|photo\w*|trivia)\b/i]
+  ];
+  function bucket(value, limits, names) {
+    const index = limits.findIndex((limit) => value < limit);
+    return names[index < 0 ? limits.length : index];
+  }
+  function hourBucket(postedAt, now) {
+    const hours = (now - postedAt) / 36e5;
+    return Number.isFinite(hours) ? bucket(hours, ageLimits, storyAges) : void 0;
+  }
+  function storyFacts(story, now) {
+    const age = hourBucket(story.postedAt, now);
+    const topic = matching(topics, story.title);
+    const site = story.url.hostname.replace(/^www\./, "");
+    return {
+      topic: topic.length ? topic : [unclearTopic],
+      kind: [/^Launch HN:/i.test(story.title) ? "Launch HN" : story.kind],
+      age: age ? [age] : [],
+      size: [bucket(story.comments, [1, 25, 100, 300], discussionSizes)],
+      // Small counts swing too easily to say anything about the reaction.
+      reaction: story.points + story.comments < 20 ? [] : story.comments > story.points ? ["More comments than points"] : story.points >= 4 * story.comments ? ["4+ points per comment"] : [],
+      site: site === "news.ycombinator.com" ? [] : [site],
+      author: story.author ? [story.author] : []
+    };
+  }
+
+  // src/story-insights.ts
+  function storyInsights(repaint) {
+    const charts = insights("story", "stories", repaint);
+    const { counts, group, bars, columns, chips } = charts;
+    return {
+      root: charts.root,
+      filters: charts.filters,
+      chosen: charts.chosen,
+      // Returns which stories match the chosen bars.
+      paint(stories) {
+        const facts = stories.map((story) => storyFacts(story, Date.now()));
+        charts.update(facts);
+        const unclearLast = (entry) => Number(entry.value === unclearTopic);
+        const sections = [group(
+          "Topics",
+          bars("topic", counts("topic").sort((a, b) => unclearLast(a) - unclearLast(b))),
+          "Matched from words in titles. A story can have several topics."
+        )];
+        if (counts("age").length) {
+          sections.push(group("Time since posting", columns("age", storyAges, (value) => "Posted " + value + " ago")));
+        }
+        const quiet = stories.filter((story) => !story.comments).length;
+        sections.push(group(
+          "Comments per story",
+          columns("size", discussionSizes, (value) => value === "None" ? "No comments" : value + " comments"),
+          quiet ? plural(quiet, "story has", "stories have") + " no comments yet." : void 0
+        ));
+        if (counts("reaction").length) {
+          sections.push(group("Reaction", bars("reaction"), "More comments than points often means a debate."));
+        }
+        if (counts("kind").length > 1) sections.push(group("Story type", bars("kind")));
+        const repeated = (facet) => counts(facet).filter(({ total }) => total > 1).slice(0, 12);
+        if (repeated("site").length) sections.push(group("Sites with several stories", chips("site", repeated("site"))));
+        const authors = repeated("author");
+        if (authors.length && counts("author").length > 1) sections.push(group("Submitters with several stories", chips("author", authors)));
+        charts.show(sections);
+        return facts.map(charts.matches);
+      }
+    };
+  }
+
+  // src/discussion-guide.ts
+  function postingTime(title) {
+    const iso = title?.split(" ")[0];
+    if (!iso || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ?$/.test(iso)) return NaN;
+    return Date.parse(iso.endsWith("Z") ? iso : iso + "Z");
+  }
+  function rankedDiscussions(stories, recent2, now, limit) {
+    return stories.flatMap((story, index) => {
+      if (story.comments <= 0) return [];
+      const hours = (now - story.postedAt) / 36e5;
+      if (recent2 && !(hours >= 0 && hours <= 24)) return [];
+      const value = recent2 ? story.comments / Math.max(hours, 1) : story.comments;
+      return [{ story, index, value }];
+    }).sort((a, b) => b.value - a.value || a.index - b.index).slice(0, limit);
+  }
+  function discussionGuide(table2, signal) {
+    const { wide, grid, panel, scope, attach, detach: unmount } = guidePanel(table2, "Discussion guide", "classicGuideCount");
+    const modes = element("div");
+    modes.className = "hnt-guide-modes";
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", "Rank discussions");
+    const most = element("button", "Most discussed");
+    const active = element("button", "New and active");
+    most.type = active.type = "button";
+    modes.append(most, active);
+    const method = element("p");
+    method.className = "hnt-guide-method";
+    const picks = element("ol");
+    const note = element("p");
+    note.className = "hnt-guide-note";
+    const charts = storyInsights(paint);
+    scope.setAttribute("role", "status");
+    panel.append(modes, method, picks, note, charts.root);
+    const ns = "http://www.w3.org/2000/svg";
+    const connector = document.createElementNS(ns, "svg");
+    connector.classList.add("hnt-guide-connector");
+    connector.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    const dot = document.createElementNS(ns, "circle");
+    dot.setAttribute("r", "3");
+    connector.append(path, dot);
+    let batch = [];
+    let recent2 = false;
+    let limit = Number(settings.classicGuideCount);
+    let withInsights = settings.storyInsights;
+    let target;
+    let frame = 0;
+    function draw() {
+      frame = 0;
+      connector.style.display = "none";
+      if (!target) return;
+      const { story, pick } = target;
+      const origin = grid.getBoundingClientRect();
+      const row = (story.nativeTitle.closest(".titleline") || story.nativeTitle).getBoundingClientRect();
+      const item = pick.getBoundingClientRect();
+      const rail = panel.getBoundingClientRect();
+      const y = (row.top + row.bottom) / 2;
+      const headline = pick.querySelector("a").getBoundingClientRect();
+      const endY = (headline.top + headline.bottom) / 2;
+      if (y < 0 || y > innerHeight || endY < rail.top || endY > Math.min(rail.bottom, innerHeight)) return;
+      const start = Math.min(row.right + 5, table2.getBoundingClientRect().right + 2) - origin.left;
+      const end = item.left - origin.left - 5;
+      const elbow = rail.left - origin.left - 12;
+      path.setAttribute("d", `M ${start} ${y - origin.top} H ${elbow} V ${endY - origin.top} H ${end}`);
+      dot.setAttribute("cx", String(start));
+      dot.setAttribute("cy", String(y - origin.top));
+      connector.style.display = "block";
+    }
+    function scheduleDraw() {
+      if (target && !frame) frame = requestAnimationFrame(draw);
+    }
+    function mark(story, pick) {
+      target?.story.nativeRows[0].classList.remove("hnt-guide-target");
+      target = story && pick ? { story, pick } : void 0;
+      if (target) {
+        target.story.nativeRows[0].classList.add("hnt-guide-target");
+        scheduleDraw();
+      } else connector.style.display = "none";
+    }
+    table2.addEventListener("focusout", (event) => {
+      if (event.target === target?.story.nativeTitle) mark();
+    }, { signal });
+    window.addEventListener("scroll", scheduleDraw, { passive: true, signal });
+    panel.addEventListener("scroll", scheduleDraw, { passive: true, signal });
+    window.addEventListener("resize", scheduleDraw, { passive: true, signal });
+    function paint() {
+      mark();
+      charts.root.hidden = !settings.storyInsights;
+      const matches = settings.storyInsights ? charts.paint(batch) : void 0;
+      showRows(batch, (index) => !matches || matches[index]);
+      const shown = batch.filter((_, index) => !matches || matches[index]);
+      const filtered = matches && charts.filters.size > 0;
+      const ranked = rankedDiscussions(shown, recent2, Date.now(), limit);
+      const total = shown.reduce((sum, story) => sum + story.comments, 0);
+      scope.textContent = (filtered ? "Showing " + shown.length + " of " : "") + batch.length.toLocaleString() + (filtered ? " stories: " + charts.chosen() : " loaded stories") + " · " + total.toLocaleString() + " comments";
+      most.setAttribute("aria-pressed", String(!recent2));
+      active.setAttribute("aria-pressed", String(recent2));
+      method.hidden = !recent2;
+      method.textContent = "Comments per hour for stories posted in the last 24 hours. The first hour counts as one.";
+      const items = document.createDocumentFragment();
+      for (const { story, value } of ranked) {
+        const pick = element("li");
+        const discussion = link(story.title, "/item?id=" + story.id);
+        const rank = story.nativeRows[0].querySelector(".rank")?.textContent?.match(/\d+/)?.[0] || String(batch.indexOf(story) + 1);
+        const locate = element("button", "← #" + rank);
+        locate.type = "button";
+        locate.className = "hnt-guide-locate";
+        locate.title = "Locate story #" + rank + " in the list";
+        locate.setAttribute("aria-label", locate.title + ": " + story.title);
+        locate.addEventListener("click", () => {
+          story.nativeTitle.focus({ preventScroll: true });
+          story.nativeTitle.scrollIntoView({ block: "center" });
+          mark(story, pick);
+        });
+        const metric = element("div");
+        metric.className = "hnt-guide-metric";
+        const track = element("span");
+        track.className = "hnt-guide-track";
+        track.setAttribute("aria-hidden", "true");
+        const bar = element("span");
+        bar.style.width = 100 * value / ranked[0].value + "%";
+        track.append(bar);
+        const rate = value < 0.1 ? "<0.1" : value.toLocaleString(void 0, { maximumFractionDigits: 1 });
+        metric.append(track, element("span", recent2 ? rate + " comments/h" : story.comments.toLocaleString() + (story.comments === 1 ? " comment" : " comments")));
+        pick.append(discussion, locate, metric);
+        pick.addEventListener("pointerenter", () => mark(story, pick));
+        pick.addEventListener("focusin", () => mark(story, pick));
+        pick.addEventListener("pointerleave", () => {
+          if (target?.pick === pick && !pick.matches(":focus-within") && document.activeElement !== story.nativeTitle) mark();
+        });
+        pick.addEventListener("focusout", (event) => {
+          if (!pick.contains(event.relatedTarget)) mark();
+        });
+        items.append(pick);
+      }
+      picks.replaceChildren(items);
+      note.textContent = "";
+      if (!ranked.length) {
+        note.textContent = recent2 ? "No stories posted in the last 24 hours have comments." : "These stories have no comments yet.";
+      } else if (!recent2) {
+        const leaders = ranked.slice(0, 3);
+        const share = Math.round(100 * leaders.reduce((sum, { story }) => sum + story.comments, 0) / total);
+        const subject = leaders.length === 1 ? "The top thread has" : "The top " + leaders.length + " threads have";
+        note.textContent = subject + " " + share + "% of " + (filtered ? "comments on these stories." : "loaded comments.");
+      }
+      note.hidden = !note.textContent;
+    }
+    function mode(value) {
+      if (recent2 === value) return;
+      recent2 = value;
+      paint();
+    }
+    most.addEventListener("click", () => mode(false));
+    active.addEventListener("click", () => mode(true));
+    function detach() {
+      mark();
+      showRows(batch);
+      unmount();
+    }
+    function refresh(next = batch) {
+      const nextLimit = Number(settings.classicGuideCount);
+      const changed = batch !== next || limit !== nextLimit || withInsights !== settings.storyInsights;
+      withInsights = settings.storyInsights;
+      limit = nextLimit;
+      batch = next;
+      if (settings.layout !== "classic" || !settings.classicGuide || !wide.matches || !(settings.storyInsights ? batch.length : batch.some((story) => story.comments > 0))) {
+        detach();
+      } else if (!grid.isConnected) {
+        attach();
+        grid.append(connector);
+        paint();
+      } else if (changed) paint();
+    }
+    wide.addEventListener("change", () => refresh(), { signal });
+    signal.addEventListener("abort", () => {
+      detach();
+      cancelAnimationFrame(frame);
+    }, { once: true });
+    return refresh;
+  }
+
+  // src/thread-facts.ts
+  var commentLengths = ["<25", "25–74", "75–199", "200+"];
+  var commonWords = new Set(`about above absolutely actual actually after again against agree all almost already also although always amount and another any anyone anything anyway
+are aren around article back bad based basically because become been before being believe best better between big bit both but came can cannot care case cases cause certain
+certainly change clear clearly come comes comment comments common company completely consider could couldn course days did didn different difference does doesn doing don done down
+each easily easy either else end enough entire especially etc even ever every everyone everything exactly example except exist experience fact fair far feel few find fine first
+for from full fun general get gets getting give given goes going good got great guess had happen happened hard has hasn have haven having hear help her here high him his hope how however huge idea
+imagine important instead interesting into isn issue issues its itself job just keep kind knew know known large last later least less let like likely line little live long longer look looking looks lot lots
+love low made main make makes making many matter may maybe mean means might mind money months more most much must myself name need needed needs never new next nice non nothing nor not now number congrats glad ago able day
+obvious obviously off often okay old once one ones only open opinion other others our out over own part particular parts pay people per perhaps person place point points possible post pretty probably problem
+problems put question quite rather read reading real really reason reasons recent recently remember right run running said same saw say saying says second see seem seems seen sense set several she should shouldn
+show similar simple simply since single small some someone something sometimes soon sort sound sounds start started state still stop stuff such support sure take taken takes talking tell than thank thanks that the
+their them themselves then there these they thing things think thinking this those though thought three through time times today together too took top totally tried true try trying two type under understand
+unless until use used useful user users uses using usually very via want wanted wants was wasn way ways week well went were what whatever when where whether which while who whole whom whose why will wish with within without won wonder
+word words work worked working works world worse worst worth would wouldn write wrong year years yes yet you your yourself http https www com org`.split(/\s+/));
+  var statements = [
+    ["First-hand experience", /\b(I|we)( have|'ve)?( also)? (work(ed)? (at|on|for|in)|built|maintain(ed)?|founded|used to|been (using|running|working|building))\b|\bI( have|'ve)?( also| just| recently)? (tried|switched|spent|moved to|bought|owned?|run|ran|use|went through)\b|\b(as|I'm|I am|I was) an? ([\w-]+ ){0,2}(engineer|developer|doctor|physician|nurse|teacher|lawyer|scientist|researcher|physicist|author|maintainer|founder)\b|\bauthor here\b|\bfull disclosure\b|\bin my experience\b|\b(at|for) my (job|company|employer|team|work)\b|\b(my|our) (team|company|clients|customers) (use|run|built|switched|moved|had)/i],
+    ["Recommendations", /\bI('d| would| can)? (highly |strongly )?recommend\b|\b(check out|take a look at|have a look at|worth (reading|watching|checking out|a look|a read)|(good|great|better) alternative|alternatives? to|try using|switched to|(I've|I have) had (good|great) (luck|results|experience))\b/i],
+    ["Disagreement", /\b(disagree|not true|(that's|that is|this is|it's|you're|you are|is) (just |simply |plain )?(not (right|correct|the case)|wrong|false|incorrect|nonsense|misleading)|citation needed|I don't (think|buy|believe) (that|this|it|so)|on the contrary|I doubt)\b/i],
+    ["Agreement", /\b(I|totally|completely|fully|strongly|couldn't) agree\b|(^|[.!?]\s+|\n)(agreed|exactly|this|seconded|same here)[.!,]|\b(good|great|excellent) point\b|\b(well said|you're right|spot on)\b|(^|\s)\+1\b/i]
+  ];
+  var ownWords = (text2) => text2.replace(/^\s*>.*$/gm, "").trim();
+  function excerpt(text2, length = 120) {
+    const words = (ownWords(text2) || text2).replace(/\s+/g, " ").trim();
+    return words.length > length ? words.slice(0, length).trimEnd() + "…" : words;
+  }
+  function commonTerms(texts, limit) {
+    const terms = /* @__PURE__ */ new Map();
+    texts.forEach((text2, index) => {
+      for (const [word] of text2.replace(/https?:\/\/\S+/g, " ").replaceAll("’", "'").matchAll(/[a-z][a-z\d]*(?:[.+#-]+[a-z\d]+|\+\+|#)*(?:'[a-z]+)?/gi)) {
+        const form = word.replace(/'.*/, "");
+        const key = form.toLowerCase();
+        if (commonWords.has(key) || word.toLowerCase().endsWith("n't") || key.length < 3 && !/^([A-Z]{2}|C\+\+|C#)$/.test(form)) continue;
+        const stem = key.length > 4 ? key.replace(/(?<=[^s])s$/, "") : key;
+        const term = terms.get(stem) || { comments: /* @__PURE__ */ new Set(), forms: /* @__PURE__ */ new Map() };
+        term.comments.add(index);
+        term.forms.set(form, (term.forms.get(form) || 0) + 1);
+        terms.set(stem, term);
+      }
+    });
+    return [...terms.values()].filter(({ comments }) => comments.size >= 3).map(({ comments, forms }) => {
+      const ranked = [...forms].sort((a, b) => b[1] - a[1]);
+      const total = ranked.reduce((sum, [, count]) => sum + count, 0);
+      const named = ranked.filter(([form]) => /[A-Z\d]/.test(form)).reduce((sum, [, count]) => sum + count, 0);
+      return { name: ranked[0][0], comments, score: comments.size * (1 + named / total) };
+    }).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, limit);
+  }
+  var minute = 6e4;
+  var steps = [
+    [10 * minute, (n) => n * 10 + "m"],
+    [30 * minute, (n) => n % 2 ? n * 30 + "m" : n / 2 + "h"],
+    ...[1, 2, 3, 6, 12].map((hours) => [hours * 60 * minute, (n) => n * hours + "h"]),
+    ...[1, 2, 7, 30, 90, 365].map((days) => [days * 1440 * minute, (n) => n * days + "d"])
+  ];
+  function activityPeriods(times) {
+    const known = times.filter(Number.isFinite);
+    if (known.length < 2) return;
+    const first = Math.min(...known);
+    const span = Math.max(...known) - first;
+    const [size, label] = steps.find(([step]) => span < step * 8) || [Math.ceil((span + 1) / 8), (n) => "Part " + (n + 1)];
+    const names = Array.from({ length: Math.floor(span / size) + 1 }, (_, index) => label(index));
+    if (names.length < 2) return;
+    return { names, end: label(names.length), at: (time) => Number.isFinite(time) ? names[Math.floor((time - first) / size)] : void 0 };
+  }
+  function textFacts(comments, termLimit) {
+    const terms = commonTerms(comments.map((comment) => comment.text), termLimit);
+    return comments.map((comment, index) => {
+      const own = ownWords(comment.text).replaceAll("’", "'");
+      const words = comment.text.split(/\s+/).filter(Boolean).length;
+      const contains = [];
+      if (comment.hasLink) contains.push("Links");
+      if (comment.hasCode) contains.push("Code");
+      if (/^\s*>/m.test(comment.text)) contains.push("Quotes");
+      if (/\?(\s|$)/.test(own)) contains.push("Questions");
+      const who = [];
+      if (comment.isOP) who.push("Original poster");
+      if (comment.isNew) who.push("New accounts");
+      return {
+        term: terms.filter((term) => term.comments.has(index)).map((term) => term.name),
+        length: [commentLengths[words < 25 ? 0 : words < 75 ? 1 : words < 200 ? 2 : 3]],
+        says: matching(statements, own),
+        contains,
+        who
+      };
+    });
+  }
+  function threadFacts(comments) {
+    const periods = activityPeriods(comments.map((comment) => comment.postedAt));
+    const answered = new Set(comments.map((comment) => comment.parentId));
+    const facts = textFacts(comments, 18);
+    facts.forEach((fact, index) => {
+      const { id, postedAt } = comments[index];
+      const period = periods?.at(postedAt);
+      fact.period = period ? [period] : [];
+      if (fact.contains.includes("Questions") && !answered.has(id)) fact.contains.push("Unanswered questions");
+    });
+    return { facts, periods };
+  }
+  function listedFacts(comments, now) {
+    const facts = textFacts(comments, 12);
+    facts.forEach((fact, index) => {
+      const { name, story, postedAt } = comments[index];
+      const age = hourBucket(postedAt, now);
+      Object.assign(fact, { age: age ? [age] : [], story: story ? [story] : [], author: name ? [name] : [] });
+    });
+    return facts;
+  }
+  function mostReplies(all, shown, limit) {
+    const names = new Map(all.map((comment) => [comment.id, comment.name]));
+    const people = /* @__PURE__ */ new Map();
+    for (const { parentId, name } of all) {
+      if (!parentId || !name || name === names.get(parentId)) continue;
+      people.set(parentId, (people.get(parentId) || /* @__PURE__ */ new Set()).add(name));
+    }
+    return shown.flatMap((comment) => {
+      const count = people.get(comment.id)?.size || 0;
+      return count > 1 ? [{ comment, count }] : [];
+    }).sort((a, b) => b.count - a.count).slice(0, limit);
+  }
+  function exchanges(all, limit) {
+    const byId = new Map(all.map((comment) => [comment.id, comment]));
+    const runs = /* @__PURE__ */ new Map();
+    const longest = /* @__PURE__ */ new Map();
+    for (const comment of all) {
+      const parent = byId.get(comment.parentId || "");
+      if (!parent || !comment.name || !parent.name || comment.name === parent.name) continue;
+      const run = runs.get(parent);
+      const grandparent = byId.get(parent.parentId || "");
+      const next = run && grandparent?.name === comment.name ? { start: run.start, length: run.length + 1 } : { start: parent, length: 2 };
+      runs.set(comment, next);
+      const names = [next.start.name, next.start.name === comment.name ? parent.name : comment.name];
+      const key = next.start.id + " " + names[1];
+      if (next.length >= 4 && next.length > (longest.get(key)?.length || 0)) longest.set(key, { ...next, names });
+    }
+    return [...longest.values()].sort((a, b) => b.length - a.length).slice(0, limit);
+  }
+
+  // src/comment-list.ts
+  function commentText(body, author) {
+    return {
+      // HN separates paragraphs with <p> inside one block, which textContent would run together.
+      text: [...body.childNodes].map((node) => node.textContent).join("\n"),
+      hasLink: Boolean(body.querySelector('a[href^="http"]')),
+      hasCode: Boolean(body.querySelector("pre, code")),
+      name: author?.textContent.trim() || "",
+      // HN prints the names of new accounts in green.
+      isNew: Boolean(author?.querySelector("font"))
+    };
+  }
+  function listRows(row) {
+    const spacer = row.nextElementSibling;
+    return spacer instanceof HTMLTableRowElement && spacer.classList.contains("spacer") ? [row, spacer] : [row];
+  }
+  function setupCommentList() {
+    if (window.self !== window.top || location.pathname === "/item") return;
+    const rows = [...document.querySelectorAll("#hnmain tr.athing[id]:has(.comhead)")];
+    const body = rows[0]?.parentElement;
+    if (!body || rows.some((row) => row.parentElement !== body)) return;
+    let table2 = body.closest("table");
+    if (table2.id === "hnmain") {
+      table2 = element("table");
+      table2.cellPadding = table2.cellSpacing = "0";
+      const holder = element("tr");
+      const cell = element("td");
+      cell.append(table2);
+      holder.append(cell);
+      rows[0].before(holder);
+      const list2 = table2.createTBody();
+      for (const row of rows) list2.append(...listRows(row));
+    }
+    let story = "";
+    const comments = rows.flatMap((row) => {
+      const heading2 = row.querySelector(".onstory a");
+      if (heading2 || !Number(row.querySelector(".ind")?.getAttribute("indent"))) story = heading2?.getAttribute("title") || heading2?.textContent.trim() || "";
+      const text2 = row.querySelector(".commtext");
+      if (!text2) return [];
+      return [{
+        ...commentText(text2, row.querySelector(".comhead")?.querySelector(profileLink)),
+        isOP: false,
+        postedAt: postingTime(row.querySelector(".comhead .age")?.getAttribute("title") ?? null),
+        story,
+        nativeRows: listRows(row)
+      }];
+    });
+    const deleted = rows.filter((row) => !row.querySelector(".commtext")).map((row) => ({ nativeRows: listRows(row) }));
+    const { wide, grid, panel, scope, attach, detach } = guidePanel(table2, "Comment guide", "commentInsights");
+    scope.setAttribute("role", "status");
+    const charts = insights("comment", "comments", paint);
+    panel.append(charts.root);
+    function paint() {
+      const facts = listedFacts(comments, Date.now());
+      charts.update(facts);
+      const { counts, group, bars, columns, chips, filters } = charts;
+      showRows(comments, (index) => charts.matches(facts[index]));
+      showRows(deleted, () => !filters.size);
+      scope.textContent = filters.size ? "Showing " + facts.filter(charts.matches).length + " of " + plural(comments.length, "comment") + ": " + charts.chosen() : plural(comments.length, "loaded comment") + " by " + plural(counts("author").length, "person", "people") + " on " + plural(counts("story").length, "story", "stories");
+      const repeated = (facet) => counts(facet).filter(({ total }) => total > 1);
+      const sections = [];
+      if (counts("says").length) sections.push(group("What people say", bars("says"), "Matched from common phrases, so some are missed."));
+      if (repeated("story").length) sections.push(group("Stories with several comments", bars("story", repeated("story").slice(0, 8))));
+      if (counts("term").length) sections.push(group("Most mentioned", chips("term", counts("term"))));
+      if (counts("age").length) sections.push(group("Time since posting", columns("age", storyAges, (value) => "Posted " + value + " ago")));
+      sections.push(group("Words per comment", columns("length", commentLengths, (value) => value + " words")));
+      if (counts("contains").length) sections.push(group("Comments with", bars("contains")));
+      if (counts("who").length) sections.push(group("Written by", bars("who")));
+      if (repeated("author").length && counts("author").length > 1) sections.push(group("People with several comments", chips("author", repeated("author"))));
+      charts.show(sections);
+    }
+    function refresh() {
+      if (!settings.commentInsights || !wide.matches) {
+        showRows([...comments, ...deleted]);
+        detach();
+      } else if (!grid.isConnected) {
+        attach();
+        paint();
+      }
+    }
+    wide.addEventListener("change", refresh);
+    return refresh;
+  }
+
+  // src/feed-document.ts
+  var recent = /* @__PURE__ */ new Map();
+  async function feedDocument(href, signal) {
+    signal.throwIfAborted();
+    const cached = recent.get(href);
+    let html;
+    if (cached && Date.now() - cached.time < 3e4) {
+      html = cached.html;
+    } else {
+      const response = await fetch(href, { signal, mode: "same-origin", redirect: "error" });
+      if (!response.ok) throw new Error("Could not load the HN feed");
+      html = await response.text();
+      signal.throwIfAborted();
+      recent.delete(href);
+      recent.set(href, { html, time: Date.now() });
+      if (recent.size > 24) recent.delete(recent.keys().next().value);
+    }
+    return new DOMParser().parseFromString(html, "text/html");
   }
 
   // src/native-story-list.ts
@@ -477,7 +1250,7 @@
   function storyListing() {
     const section = explorerSection(location.pathname);
     if (window.self !== window.top || !section) return;
-    const rows = [...document.querySelectorAll("#hnmain tr.athing[id]")];
+    const rows = [...document.querySelectorAll("#hnmain tr.athing[id]:has(.titleline > a[href])")];
     const table2 = rows[0]?.closest("table");
     if (table2) return { rows, table: table2, section, paging: inboxPager(table2) };
   }
@@ -684,10 +1457,32 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 }
+#hnmain .hnt-lists button { margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-underline-offset: 2px; cursor: pointer; }
+#hnmain .pagetop button[aria-pressed=true] { font-weight: bold; text-decoration: underline; }
+#hnmain .pagetop button:is(:hover, :focus-visible) { text-decoration: underline; }
+#hnmain .pagetop { font-size: 15px; line-height: 1.6; }
+#hnmain .pagetop :is(#hnt-settings-button, #hnt-classic-shortcuts) { margin-inline-start: .15em; }
+#hnmain :is(#hnt-settings-button, #hnt-classic-shortcuts)::before { content: '|'; display: inline-block; margin-inline-end: .4em; }
+#hnmain .pagetop .hnt-discussion-shortcuts { font-size: inherit; }
+#hnmain .hnt-lists {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px;
+  margin: 0; padding: 2px 4px 5px 27px;
+}
+#hnmain .hnt-lists > div { display: flex; flex-wrap: wrap; margin-inline-start: -.58em; clip-path: inset(0 0 0 .3em); }
+#hnmain .hnt-lists span { position: relative; padding-inline: .58em; white-space: nowrap; }
+#hnmain .hnt-lists span::before { content: '|'; position: absolute; inset-inline-start: -.22em; }
+@media (min-width: 751px) {
+  /* One width for the site name and the row labels lines up every row of links. */
+  #hnmain .hnname { display: inline-block; width: 124px; margin: 0; }
+  #hnmain .hnt-lists { grid-template-columns: 124px minmax(0, 1fr); column-gap: 0; }
+}
+@media (max-width: 750px) {
+  #hnmain .hnt-lists > div { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+}
+#hnmain .pagetop [aria-current=page] { font-weight: bold; text-decoration: underline; text-underline-offset: 2px; }
 
 #hnt-settings {
   box-sizing: border-box;
@@ -1127,6 +1922,9 @@
   // src/discussion-guide.css
   var discussion_guide_default = ".hnt-guide-layout {\n  display: grid; position: relative; grid-template-columns: minmax(0, 1fr) clamp(280px, 27%, 470px);\n  column-gap: 28px; align-items: start; width: 100%;\n}\n.hnt-guide-layout > table { min-width: 0; max-width: 100%; }\n.hnt-guide-layout .titleline { overflow-wrap: anywhere; }\n.hnt-guide {\n  position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box;\n  margin: 2px 0 0; padding: 6px 18px 8px 20px; border-left: 1px solid var(--hnt-border);\n  color: var(--hnt-text); text-align: left; font: 14px/1.45 system-ui, sans-serif;\n}\n.hnt-guide-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }\n#hnmain .hnt-guide-heading > button { border: 0; padding: 2px 0; font-size: 12px; text-decoration: underline; color: var(--hnt-focus); }\n.hnt-guide h2 { margin: 0; font: 650 21px/1.25 system-ui, sans-serif; color: var(--hnt-text); }\n.hnt-guide p { margin: 5px 0 12px; color: var(--hnt-muted); font: 12px/1.5 system-ui, sans-serif; }\n.hnt-guide-modes { display: flex; gap: 14px; border-bottom: 1px solid var(--hnt-border); }\n#hnmain .hnt-guide button { background: transparent; color: var(--hnt-muted); cursor: pointer; font: inherit; }\n#hnmain .hnt-guide-modes button { border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 6px 0; font-size: 13px; }\n#hnmain .hnt-guide-modes [aria-pressed=true] { border-bottom-color: var(--hnt-focus); color: var(--hnt-text); font-weight: 650; }\n.hnt-guide .hnt-guide-method { margin: 9px 0 4px; }\n.hnt-guide ol { list-style: none; margin: 0; padding: 0; }\n.hnt-guide li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 6px 8px; padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--hnt-border) 52%, transparent); }\n#hnmain .hnt-guide li > a { color: var(--hnt-text); font: 600 14px/1.4 system-ui, sans-serif; text-decoration: none; overflow-wrap: anywhere; }\n#hnmain .hnt-guide li > a:visited { color: var(--hnt-palette-visited, var(--hnt-muted)); }\n#hnmain .hnt-guide li > a:hover { text-decoration: underline; }\n#hnmain .hnt-guide .hnt-guide-locate { border: 0; border-radius: 0; padding: 2px; color: var(--hnt-focus); font-size: 12px; white-space: nowrap; }\n.hnt-guide-metric { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: var(--hnt-muted); font: 12px/1.35 system-ui, sans-serif; font-variant-numeric: tabular-nums; }\n.hnt-guide-track { width: 28%; height: 4px; background: color-mix(in srgb, var(--hnt-muted) 15%, transparent); }\n.hnt-guide-track > span { display: block; height: 100%; background: var(--hnt-focus); }\n.hnt-guide .hnt-guide-note { margin: 10px 0 0; }\n.hnt-guide-connector { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; color: var(--hnt-focus); overflow: hidden; }\n.hnt-guide-connector path { fill: none; stroke: currentColor; stroke-width: 1; opacity: .65; }\n.hnt-guide-connector circle { fill: currentColor; }\n.hnt-guide-target, .hnt-guide-target + tr { background: color-mix(in srgb, var(--hnt-focus) 10%, transparent); }\n";
 
+  // src/insights.css
+  var insights_default = ".hnt-insights section { padding: 10px 0 2px; border-top: 1px solid color-mix(in srgb, var(--hnt-border) 52%, transparent); }\n.hnt-insights h3 { margin: 0 0 6px; color: var(--hnt-text); font: 650 14px/1.4 system-ui, sans-serif; }\n.hnt-insights section > p { margin: 6px 0 8px; color: var(--hnt-muted); font: 12px/1.5 system-ui, sans-serif; }\n.hnt-insight-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 24px; align-items: start; }\n#hnmain .hnt-insights section button { border: 0; background: transparent; cursor: pointer; border-radius: 4px; padding: 3px 4px; color: var(--hnt-text); font: 12px/1.35 system-ui, sans-serif; }\n#hnmain .hnt-insights section button:hover:enabled { background: color-mix(in srgb, var(--hnt-focus) 10%, transparent); }\n#hnmain .hnt-insights section button[aria-pressed=true] { background: color-mix(in srgb, var(--hnt-focus) 18%, transparent); outline: 1px solid var(--hnt-focus); }\n#hnmain .hnt-insights section button:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: 0; }\n#hnmain .hnt-insights section button:disabled { opacity: .45; cursor: default; }\n.hnt-insights b { font-weight: 600; font-variant-numeric: tabular-nums; }\n#hnmain .hnt-insights .hnt-insights-clear { border: 0; margin: 0 0 8px; padding: 2px 0; background: transparent; cursor: pointer; font-family: system-ui, sans-serif; color: var(--hnt-focus); font-size: 12px; text-decoration: underline; }\n#hnmain .hnt-insights .hnt-insight-bar { display: grid; grid-template-columns: minmax(0, 1fr) 38% 2.5ch; align-items: center; gap: 8px; width: 100%; text-align: start; }\n.hnt-insight-bar .hnt-guide-track { width: 100%; height: 7px; border-radius: 2px; overflow: hidden; }\n.hnt-insight-bar b { text-align: end; }\n.hnt-insight-chips { display: flex; flex-wrap: wrap; gap: 5px; }\n#hnmain .hnt-insights .hnt-insight-chip { display: inline-flex; gap: 5px; padding: 3px 7px; background: color-mix(in srgb, var(--hnt-focus) var(--tint), transparent); }\n.hnt-insight-columns { display: grid; gap: 4px; }\n#hnmain .hnt-insights .hnt-insight-column { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 92px; padding-inline: 0; white-space: nowrap; }\n.hnt-insight-column i { width: 70%; min-height: 1px; margin: 3px 0; border-radius: 2px 2px 0 0; background: var(--hnt-focus); }\n#hn-tools-panel .hnt-insights { margin-block: 8px 12px; }\n#hn-tools-panel .hnt-insights > p { margin: 0 0 6px; color: var(--hnt-muted); }\n.hnt-insights [hidden] { display: none; }\n.hnt-insight-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 24px; }\n#hn-tools-panel .hnt-insight-picks ol { margin: 0 0 8px; padding: 0; list-style: none; font: 13px/1.5 system-ui, sans-serif; }\n.hnt-insight-picks li { padding: 5px 0; }\n#hn-tools-panel .hnt-insight-picks a { color: var(--hnt-text); text-decoration: none; }\n#hn-tools-panel .hnt-insight-picks a:is(:hover, :focus-visible) { text-decoration: underline; }\n.hnt-insight-picks small { display: block; color: var(--hnt-muted); font-size: 12px; }\n#hnmain tr.hnt-insight-match .default { box-shadow: inset 3px 0 var(--hnt-focus); padding-inline-start: 8px; background: color-mix(in srgb, var(--hnt-focus) 7%, transparent); }\n";
+
   // src/shortcut-help.css
   var shortcut_help_default = ".hnt-discussion-shortcuts:not([hidden]) {\n  display: inline-flex; align-items: center; gap: .5em;\n  margin-inline-start: .55em; white-space: nowrap; font-size: 12px;\n}\n.hnt-discussion-shortcuts kbd { font-weight: bold; }\n.hnt-shortcut-help {\n  max-width: calc(100vw - 24px); border: 1px solid var(--hnt-border); border-radius: 10px;\n  padding: 20px; color: var(--hnt-text); background: var(--hnt-panel); font: inherit;\n}\n.hnt-shortcut-help::backdrop { background: #0008; }\n.hnt-shortcut-help h2 { margin: 0; font-size: 18px; }\n.hnt-shortcut-help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; align-items: baseline; }\n.hnt-shortcut-help dd { margin: 0; }\n.hnt-shortcut-help kbd { color: var(--hnt-op); font: 600 13px monospace; }\n";
 
@@ -1136,7 +1934,7 @@
   // src/appearance.ts
   var style = element("style");
   style.id = "hn-tools-v17-style";
-  style.textContent = base_default + discussion_guide_default + favicon_default + shortcut_help_default;
+  style.textContent = base_default + discussion_guide_default + insights_default + favicon_default + shortcut_help_default;
   function applyAppearance() {
     const root = document.documentElement;
     if (!root) return;
@@ -1988,9 +2786,12 @@
     const listOptions = group(layout, "Story list");
     addField(listOptions, "layout", "Story list view", choices.layout);
     addField(listOptions, "classicKeys", "Enable classic keyboard shortcuts");
-    addField(listOptions, "classicGuide", "Show discussion guide in wide Classic view");
+    addField(listOptions, "classicGuide", "Show discussion and jobs guides in wide Classic view");
+    addField(listOptions, "storyInsights", "Show story insights in the discussion guide");
+    addField(listOptions, "commentInsights", "Show insights beside comment lists on wide screens");
     storyCount(listOptions, "classicGuideCount", "Threads in the discussion guide", true);
     const explorerOptions = group(layout, "Story explorer");
+    explorerOptions.append(element("p", "These apply when the story list view is Story explorer."));
     addField(explorerOptions, "explorerView", "Explorer default view", choices.explorerView);
     addField(explorerOptions, "graphRelation", "Default graph grouping", choices.graphRelation);
     addField(explorerOptions, "explorerSort", "Explorer default sort", choices.explorerSort);
@@ -2071,6 +2872,7 @@
     addField(panelOptions, "participantCount", "Show the distinct participant count");
     addField(panelOptions, "discussionOpen", "Start with Hacker News tools expanded");
     const toolOptions = group(tools, "Rankings and timeline");
+    addField(toolOptions, "threadInsights", "Show discussion insights");
     addField(toolOptions, "users", "Show commenter rankings");
     addField(toolOptions, "threads", "Show thread rankings");
     addField(toolOptions, "timeline", "Show the timeline");
@@ -2109,9 +2911,6 @@
       fields.get("summaryMode").disabled = !aiEnabled;
       chatPanel.group.disabled = !aiEnabled || fields.get("summaryMode").value === "browser";
       fields.get("sharedLinksNewTab").disabled = !fields.get("sharedLinks").checked;
-      for (const key of ["explorerView", "graphRelation", "explorerSort"]) {
-        fields.get(key).disabled = fields.get("layout").value !== "explorer";
-      }
       fields.get("classicKeys").disabled = fields.get("layout").value !== "classic";
       for (const key of ["inboxWidth", "inboxDensity", "inboxKeys", "inboxCSS"]) {
         fields.get(key).disabled = fields.get("layout").value === "classic";
@@ -2175,10 +2974,13 @@
       else navigation.querySelector("[aria-current]")?.focus();
     }
     opener.addEventListener("click", openSettings);
-    document.addEventListener("hnt-open-guide-settings", () => {
+    document.addEventListener("hnt-open-guide-settings", (event) => {
       openSettings();
       selectSection(layout.id);
-      fields.get("classicGuideCount").focus();
+      const field = fields.get(event.detail);
+      const details = field.closest("details");
+      if (details) details.open = true;
+      field.focus();
     });
     form.addEventListener("invalid", (event) => {
       if (event.target !== form.querySelector("input:invalid, select:invalid, textarea:invalid")) return;
@@ -7923,11 +8725,11 @@
     composer.append(question, actions, status);
     const starters = element("div");
     starters.className = "hnt-chat-starters";
-    for (const prompt of ["Which thread got the most replies?", "What did the original poster say?"]) {
-      const suggestion = element("button", prompt);
+    for (const prompt2 of ["Which thread got the most replies?", "What did the original poster say?"]) {
+      const suggestion = element("button", prompt2);
       suggestion.type = "button";
       suggestion.addEventListener("click", () => {
-        question.value = prompt;
+        question.value = prompt2;
         sync();
         question.focus();
       });
@@ -8052,15 +8854,15 @@
         if (event.type === "click") cancel();
         return;
       }
-      const prompt = question.value.trim();
-      if (!prompt) return;
+      const prompt2 = question.value.trim();
+      if (!prompt2) return;
       refreshHistory();
       active = new AbortController();
       const { signal } = active;
       const entry = {
         id: crypto.randomUUID(),
         time: Date.now(),
-        question: prompt,
+        question: prompt2,
         provider: local ? "On-device AI" : model,
         answer: "",
         state: "interrupted"
@@ -8102,7 +8904,7 @@
           { role: "assistant", content: turn.answer.slice(0, limit) }
         ]);
         const lastQuestion = recent2.filter((m) => m.role === "user").at(-1)?.content || "";
-        const evidence = discussionEvidence(data, prompt, local, lastQuestion);
+        const evidence = discussionEvidence(data, prompt2, local, lastQuestion);
         const context = { ...evidence, explorerGraph: currentStoryGraph(), previousSummary: readSummary().slice(0, local ? 500 : 2200) || void 0 };
         status.textContent = "Answering from " + evidence.commentsCollected + " collected comments…";
         const onDelta = settings.streamChat ? (text2) => {
@@ -8124,14 +8926,14 @@
         } : void 0;
         let answer;
         if (session) {
-          const input = JSON.stringify({ evidence: context, conversation: recent2, question: prompt });
+          const input = JSON.stringify({ evidence: context, conversation: recent2, question: prompt2 });
           answer = session.promptStreaming && onDelta ? await readPrompt(session.promptStreaming(input, { signal }), signal, onDelta) : await session.prompt(input, { signal });
         } else {
           answer = await chat(gateway, model, [
             { role: "system", content: instruction },
             { role: "user", content: JSON.stringify(context) },
             ...recent2,
-            { role: "user", content: prompt }
+            { role: "user", content: prompt2 }
           ], signal, onDelta);
         }
         signal.throwIfAborted();
@@ -8149,7 +8951,7 @@
         entry.state = interrupted ? "interrupted" : signal.aborted ? "canceled" : "failed";
         if (entry.answer) renderMarkdown(result, entry.answer);
         else result.textContent = signal.aborted ? "Canceled." : "No reply received.";
-        if (!question.value) question.value = prompt;
+        if (!question.value) question.value = prompt2;
         if (!signal.aborted) setup.hidden = false;
       } finally {
         result.removeAttribute("aria-busy");
@@ -8176,6 +8978,79 @@
       window.removeEventListener("storage", onStorage);
       activeInterrupt?.();
     };
+  }
+
+  // src/thread-insights.ts
+  var prompt = "Select any bar or term to list the matching comments and mark them in the thread.";
+  function addThreadInsights(panel, comments, entry) {
+    const charts = insights("comment", "comments", paint);
+    const { counts, group, bars, columns, chips, filters } = charts;
+    const status = element("p", prompt);
+    status.setAttribute("role", "status");
+    const picks = element("div");
+    picks.className = "hnt-insight-picks";
+    const matches = element("div");
+    matches.className = "hnt-timeline";
+    matches.hidden = true;
+    charts.root.prepend(picks, status);
+    charts.root.append(matches);
+    panel.append(charts.root);
+    let thread;
+    function pickList(title, items) {
+      const list2 = element("ol");
+      for (const { comment, name, detail } of items) {
+        const item = element("li");
+        item.append(element("b", name), " ", link(excerpt(comment.text), "#" + comment.id), element("small", detail));
+        list2.append(item);
+      }
+      return group(title, list2);
+    }
+    function paint() {
+      if (!thread) {
+        thread = threadFacts(comments);
+        charts.update(thread.facts);
+        const talks = exchanges(comments, 5);
+        if (talks.length) {
+          picks.append(pickList("Back-and-forths", talks.map(({ start, length, names }) => ({ comment: start, name: names.join(" and "), detail: length + " comments in a row" }))));
+        }
+      }
+      const { facts, periods } = thread;
+      const shown = filters.size ? comments.filter((_, index) => charts.matches(facts[index])) : comments;
+      const replied = mostReplies(comments, shown, 5);
+      picks.querySelector("[data-picks=replies]")?.remove();
+      if (replied.length) {
+        const section = pickList("Drew the most replies", replied.map(({ comment, count }) => ({ comment, name: comment.name || "Unknown author", detail: "Replies from " + plural(count, "person", "people") })));
+        section.dataset.picks = "replies";
+        picks.prepend(section);
+      }
+      const sections = [];
+      if (counts("says").length) sections.push(group("What people say", bars("says"), "Matched from common phrases, so some are missed."));
+      if (counts("term").length) sections.push(group("Most mentioned", chips("term", counts("term")), "Counts comments, not repeats within a comment."));
+      if (periods) {
+        const { names, end } = periods;
+        const describe = (name) => name + " to " + (names[names.indexOf(name) + 1] || end) + " after the first comment";
+        const busiest = counts("period").reduce((a, b) => b.total > a.total ? b : a);
+        sections.push(group(
+          "Activity since the first comment",
+          columns("period", names, describe),
+          "Busiest: " + describe(busiest.value) + ", with " + plural(busiest.total, "comment") + "."
+        ));
+      }
+      if (counts("contains").length) sections.push(group("Comments with", bars("contains")));
+      sections.push(group("Words per comment", columns("length", commentLengths, (value) => value + " words")));
+      if (counts("who").length) sections.push(group("Written by", bars("who")));
+      charts.show(sections);
+      status.textContent = filters.size ? "Showing " + shown.length + " of " + plural(comments.length, "comment") + " below: " + charts.chosen() : prompt;
+      const marked = new Set(filters.size ? shown.map(({ id }) => id) : []);
+      for (const { id } of comments) document.getElementById(id)?.classList.toggle("hnt-insight-match", marked.has(id));
+      matches.replaceChildren(...filters.size ? shown.map(entry) : []);
+      matches.hidden = !filters.size;
+      matches.scrollTop = 0;
+    }
+    if (panel.open) paint();
+    else panel.addEventListener("toggle", () => {
+      if (!thread) paint();
+    }, { once: true });
   }
 
   // src/summary-button.ts
@@ -8622,6 +9497,7 @@
       settings.participantCount,
       settings.sharedLinks,
       settings.sharedLinksNewTab,
+      settings.threadInsights,
       settings.users,
       settings.userSort,
       settings.userLimit,
@@ -8662,6 +9538,7 @@
       existing?.remove();
     }
     previousRenderKey = renderKey;
+    for (const row of main.querySelectorAll(".hnt-insight-match")) row.classList.remove("hnt-insight-match");
     for (const badge of main.querySelectorAll(":is(.fatitem, .comment-tree) .hnt-owned-op")) badge.remove();
     const submission = main.querySelector(".fatitem");
     const op = submission?.querySelector(".titleline") ? submission.querySelector(`:is(.subtext, .subline) :is(${profileLink})`) : null;
@@ -8672,6 +9549,7 @@
     const threads = [];
     const users = /* @__PURE__ */ new Map();
     let root = null;
+    const ancestors = [];
     for (const row of tree.querySelectorAll("tr.comtr[id]")) {
       const author = row.querySelector(".comhead")?.querySelector(profileLink);
       const body = row.querySelector(".commtext");
@@ -8679,6 +9557,7 @@
       const depth = row.querySelector(".ind")?.getAttribute("indent");
       const isOP = Boolean(author && author.href === op?.href);
       if (isOP) updateOP(author, "OP", true);
+      const level = Number(depth) || 0;
       const comment = {
         id: row.id,
         author,
@@ -8689,8 +9568,11 @@
         timestamp: age?.getAttribute("title")?.match(
           /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/
         )?.[0] || "",
-        replies: 0
+        replies: 0,
+        parent: level ? ancestors[level - 1] : void 0
       };
+      ancestors[level] = comment;
+      ancestors.length = level + 1;
       if (depth === "0") {
         root = comment;
         threads.push(root);
@@ -8745,6 +9627,26 @@
       if (!shown.length) list2.append(element("li", emptyText));
       panel.append(element("strong", title), list2);
     }
+    function commentEntry({ id, author, body, isOP, age, timestamp, parent }) {
+      const entry = element("article");
+      entry.append(author ? link(author.textContent.trim(), author.href) : "Unknown author");
+      if (isOP && settings.highlightOP) entry.append(makeBadge("OP"));
+      const jump = link(age || "Original comment", `#${id}`);
+      if (timestamp) jump.title = timestamp;
+      entry.append(" · ", jump);
+      const repliedTo = parent?.author?.textContent.trim();
+      if (repliedTo) entry.append(" · replying to ", link(repliedTo, `#${parent.id}`));
+      entry.append(copyCommentBody(body));
+      return entry;
+    }
+    if (settings.threadInsights) {
+      addThreadInsights(panel, comments.map((comment) => ({
+        ...comment,
+        ...commentText(comment.body, comment.author),
+        parentId: comment.parent?.id,
+        postedAt: postingTime(comment.timestamp)
+      })), commentEntry);
+    }
     if (settings.users) {
       const byName = (a, b) => a.name.localeCompare(b.name);
       const sorts = {
@@ -8767,8 +9669,8 @@
       if (settings.threadSort !== "native") ordered.sort(sorts[settings.threadSort]);
       const entries = ordered.map((item) => {
         const name = item.author?.textContent.trim() || "Thread";
-        const excerpt = item.body?.textContent.replace(/\s+/g, " ").trim() || "";
-        const preview2 = excerpt.length > 75 ? `${excerpt.slice(0, 75)}…` : excerpt;
+        const excerpt2 = item.body?.textContent.replace(/\s+/g, " ").trim() || "";
+        const preview2 = excerpt2.length > 75 ? `${excerpt2.slice(0, 75)}…` : excerpt2;
         return {
           name: preview2 ? `${name}: ${preview2}` : name,
           href: `#${item.id}`,
@@ -8785,15 +9687,7 @@
         const entries = document.createDocumentFragment();
         const direction = sort.value === "newest" ? -1 : 1;
         const ordered = [...comments].sort((a, b) => compareDate(a, b, direction));
-        for (const { id, author, body, isOP, age, timestamp } of ordered) {
-          const entry = element("article");
-          entry.append(author ? link(author.textContent.trim(), author.href) : "Unknown author");
-          if (isOP && settings.highlightOP) entry.append(makeBadge("OP"));
-          const jump = link(age || "Original comment", `#${id}`);
-          if (timestamp) jump.title = timestamp;
-          entry.append(" · ", jump, copyCommentBody(body));
-          entries.append(entry);
-        }
+        for (const comment of ordered) entries.append(commentEntry(comment));
         list2.replaceChildren(entries);
         list2.scrollTop = 0;
       }, renderIfOpen2 = function() {
@@ -8833,7 +9727,7 @@
       updateSummary2();
       renderIfOpen2();
     }
-    if (!settings.users && !settings.threads && !settings.timeline) {
+    if (!settings.threadInsights && !settings.users && !settings.threads && !settings.timeline) {
       panel.append(element("p", "Turn on a discussion tool in HN settings."));
     }
     overview.append(panel);
@@ -9090,7 +9984,7 @@
       if (key !== "h" && target.closest("#hnt-comment-peek")) return;
       const stories = [...table2.querySelectorAll("tr.athing[id]")].flatMap((row2) => {
         const title = row2.querySelector(".titleline > a[href]");
-        return title && /^\d+$/.test(row2.id) ? [{ row: row2, title }] : [];
+        return title && !row2.hidden && /^\d+$/.test(row2.id) ? [{ row: row2, title }] : [];
       });
       if (!stories.length) return;
       const row = target.closest("tr");
@@ -9129,190 +10023,161 @@
     };
   }
 
-  // src/discussion-guide.ts
-  function postingTime(title) {
-    const iso = title?.split(" ")[0];
-    if (!iso || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ?$/.test(iso)) return NaN;
-    return Date.parse(iso.endsWith("Z") ? iso : iso + "Z");
+  // src/job-facts.ts
+  var unstatedRole = "Role not stated";
+  var ageBuckets = ["<1d", "1–3d", "3–7d", "1–2w", "2–4w", "4w+"];
+  var ageLimits2 = [1, 3, 7, 14, 28];
+  var roles2 = [
+    ["Engineering", /\b(engineers?|engineering|eng|EMs?|developers?(?! relations)|SWEs?|MTS|full.?stack|back.?end|front.?end)\b/i],
+    ["AI, ML and research", /\b(ML|machine learning|data scientists?|research(ers?)?|applied AI|AI engineers?|robotics?)\b|\bAI(?=[,/])/i],
+    ["Infrastructure and security", /\b(infra|infrastructure|platform|devops|SRE|reliability|security|database|hypervisor)\b/i],
+    ["Product", /\b(product (managers?|leads?|owners?)|PMs?|head of product)\b|\bproduct(?=,| and GTM)/i],
+    ["Design", /\bdesign(ers?)?\b/i],
+    ["Sales and GTM", /\b(sales|AEs?|account executives?|SDRs?|BDRs?|GTM|go.to.market)\b/i],
+    ["Marketing and content", /\b(marketing|growth|devrel|developer relations|content|community)\b/i],
+    ["Customer and deployment", /\b(customer (success|support)|support engineers?|solutions|FDEs?|forward.deployed)\b/i],
+    ["Operations and people", /\b(operations|ops|recruit(er|ers|ing)|talent|finance|legal|chief of staff|head of people)\b/i]
+  ];
+  var levels = [
+    ["Founding", /\bfounding\b/i],
+    ["Senior or staff", /\b(senior|staff|principal)\b/i],
+    ["Lead or manager", /\b(head|leads?|leader|EMs?|engineering managers?|director|VP)\b/i],
+    ["Intern or graduate", /\b(interns?|internships?|graduates?|junior)\b/i],
+    ["Contract", /\b(contract|contractors?)\b/i]
+  ];
+  var places = [
+    ["Remote", /\bremote\b/i],
+    ["San Francisco", /\bSan Francisco\b|\bSF\b|\bBay Area\b/],
+    ["New York", /\bNew York\b|\bNYC\b/],
+    ["Los Angeles", /\bLos Angeles\b/],
+    ["Seattle", /\bSeattle\b/],
+    ["Boston", /\bBoston\b/],
+    ["Austin", /\bAustin\b/],
+    ["Denver", /\bDenver\b/],
+    ["Chicago", /\bChicago\b/],
+    ["Canada", /\bCanada\b|\bToronto\b|\bVancouver\b|\bMontreal\b/],
+    ["London", /\bLondon\b/],
+    ["Berlin", /\bBerlin\b/],
+    ["Paris", /\bParis\b/],
+    ["Europe", /\bEurope\b|\bEU\b/],
+    ["India", /\bIndia\b|\bBangalore\b|\bBengaluru\b/],
+    ["Singapore", /\bSingapore\b/]
+  ];
+  var batchPattern = /\(YC ([WXPSF])(\d\d)\)/i;
+  function linkWords(url) {
+    return url.pathname.match(/\/(?:jobs|careers)\/(.+)/)?.[1].replace(/[^a-z\d]+/gi, " ") || "";
   }
-  function rankedDiscussions(stories, recent2, now, limit) {
-    return stories.flatMap((story, index) => {
-      if (story.comments <= 0) return [];
-      const hours = (now - story.postedAt) / 36e5;
-      if (recent2 && !(hours >= 0 && hours <= 24)) return [];
-      const value = recent2 ? story.comments / Math.max(hours, 1) : story.comments;
-      return [{ story, index, value }];
-    }).sort((a, b) => b.value - a.value || a.index - b.index).slice(0, limit);
+  function ageBucket(postedAt, now) {
+    if (!Number.isFinite(postedAt)) return;
+    const days = (now - postedAt) / 864e5;
+    const index = ageLimits2.findIndex((limit) => days < limit);
+    return ageBuckets[index < 0 ? ageLimits2.length : index];
   }
-  function discussionGuide(table2, signal) {
-    const wide = matchMedia("(min-width: 1100px)");
-    const grid = element("div");
-    grid.className = "hnt-guide-layout";
-    const panel = element("aside");
-    panel.className = "hnt-guide";
-    panel.setAttribute("aria-label", "Discussion guide");
-    const title = element("h2", "Discussion guide");
-    const heading2 = element("div");
-    heading2.className = "hnt-guide-heading";
-    const configure = element("button", "Settings");
-    configure.type = "button";
-    configure.setAttribute("aria-label", "Discussion guide settings");
-    configure.setAttribute("aria-haspopup", "dialog");
-    configure.setAttribute("aria-controls", "hnt-settings");
-    configure.addEventListener("click", () => document.dispatchEvent(new Event("hnt-open-guide-settings")));
-    heading2.append(title, configure);
-    const scope = element("p");
-    const modes = element("div");
-    modes.className = "hnt-guide-modes";
-    modes.setAttribute("role", "group");
-    modes.setAttribute("aria-label", "Rank discussions");
-    const most = element("button", "Most discussed");
-    const active = element("button", "New and active");
-    most.type = active.type = "button";
-    modes.append(most, active);
-    const method = element("p");
-    method.className = "hnt-guide-method";
-    const picks = element("ol");
-    const note = element("p");
-    note.className = "hnt-guide-note";
-    panel.append(heading2, scope, modes, method, picks, note);
-    const ns = "http://www.w3.org/2000/svg";
-    const connector = document.createElementNS(ns, "svg");
-    connector.classList.add("hnt-guide-connector");
-    connector.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS(ns, "path");
-    const dot = document.createElementNS(ns, "circle");
-    dot.setAttribute("r", "3");
-    connector.append(path, dot);
+  function jobFacts(job, now) {
+    const { title } = job;
+    const batch = title.match(batchPattern);
+    const company = (batch ? title.slice(0, batch.index) : title.match(/^(.+?) is hiring\b/i)?.[1] || "").trim();
+    const pitch = company ? title.slice(company.length).replace(batchPattern, "") : title;
+    const words = pitch + " " + linkWords(job.url);
+    const role = matching(roles2, words);
+    const hiring = role.length > 0 || /\bhiring\b/i.test(title);
+    const age = ageBucket(job.postedAt, now);
+    return {
+      role: role.length ? role : [unstatedRole],
+      batch: batch ? [batch[1].toUpperCase() + batch[2]] : [],
+      age: age ? [age] : [],
+      level: hiring ? matching(levels, words) : [],
+      place: matching(places, pitch),
+      company: company ? [company] : []
+    };
+  }
+  var seasons = {
+    W: [0, "Winter"],
+    X: [1, "Spring"],
+    P: [1, "Spring"],
+    S: [2, "Summer"],
+    F: [3, "Fall"]
+  };
+  var batchYear = (batch) => {
+    const year = Number(batch.slice(1));
+    return year >= 70 ? 1900 + year : 2e3 + year;
+  };
+  var batchOrder = (batch) => batchYear(batch) * 4 + seasons[batch[0]][0];
+  var batchName = (batch) => seasons[batch[0]][1] + " " + batchYear(batch);
+  function jobsPerWeek(times) {
+    const known = times.filter(Number.isFinite);
+    const days = (Math.max(...known) - Math.min(...known)) / 864e5;
+    return known.length > 1 && days >= 1 ? (known.length - 1) / days * 7 : void 0;
+  }
+
+  // src/jobs-guide.ts
+  function jobsGuide(table2, signal) {
+    const { wide, grid, panel, scope, attach, detach: unmount } = guidePanel(table2, "Jobs guide", "explorerJobsCount");
+    scope.setAttribute("role", "status");
+    const hint = element("p", "Select a role, batch or any other bar to filter the list.");
+    const charts = insights("job", "jobs", paint);
+    panel.append(hint, charts.root);
     let batch = [];
-    let recent2 = false;
-    let limit = Number(settings.classicGuideCount);
-    let target;
-    let frame = 0;
-    function draw() {
-      frame = 0;
-      connector.style.display = "none";
-      if (!target) return;
-      const { story, pick } = target;
-      const origin = grid.getBoundingClientRect();
-      const row = (story.nativeTitle.closest(".titleline") || story.nativeTitle).getBoundingClientRect();
-      const item = pick.getBoundingClientRect();
-      const rail = panel.getBoundingClientRect();
-      const y = (row.top + row.bottom) / 2;
-      const headline = pick.querySelector("a").getBoundingClientRect();
-      const endY = (headline.top + headline.bottom) / 2;
-      if (y < 0 || y > innerHeight || endY < rail.top || endY > Math.min(rail.bottom, innerHeight)) return;
-      const start = Math.min(row.right + 5, table2.getBoundingClientRect().right + 2) - origin.left;
-      const end = item.left - origin.left - 5;
-      const elbow = rail.left - origin.left - 12;
-      path.setAttribute("d", `M ${start} ${y - origin.top} H ${elbow} V ${endY - origin.top} H ${end}`);
-      dot.setAttribute("cx", String(start));
-      dot.setAttribute("cy", String(y - origin.top));
-      connector.style.display = "block";
+    function batchNote(facts, now) {
+      const companies = new Map(facts.flatMap((job) => job.company.length && job.batch.length ? [[job.company[0], job.batch[0]]] : []));
+      const since = new Date(now).getFullYear() - 1;
+      const young = [...companies.values()].filter((name) => batchYear(name) >= since).length;
+      return young + " of " + plural(companies.size, "YC company", "YC companies") + " joined YC in " + since + " or later.";
     }
-    function scheduleDraw() {
-      if (target && !frame) frame = requestAnimationFrame(draw);
-    }
-    function mark(story, pick) {
-      target?.story.nativeRows[0].classList.remove("hnt-guide-target");
-      target = story && pick ? { story, pick } : void 0;
-      if (target) {
-        target.story.nativeRows[0].classList.add("hnt-guide-target");
-        scheduleDraw();
-      } else connector.style.display = "none";
-    }
-    table2.addEventListener("focusout", (event) => {
-      if (event.target === target?.story.nativeTitle) mark();
-    }, { signal });
-    window.addEventListener("scroll", scheduleDraw, { passive: true, signal });
-    panel.addEventListener("scroll", scheduleDraw, { passive: true, signal });
-    window.addEventListener("resize", scheduleDraw, { passive: true, signal });
     function paint() {
-      mark();
-      const ranked = rankedDiscussions(batch, recent2, Date.now(), limit);
-      const total = batch.reduce((sum, story) => sum + story.comments, 0);
-      scope.textContent = batch.length.toLocaleString() + " loaded stories · " + total.toLocaleString() + " comments";
-      most.setAttribute("aria-pressed", String(!recent2));
-      active.setAttribute("aria-pressed", String(recent2));
-      method.hidden = !recent2;
-      method.textContent = "Comments per hour for stories posted in the last 24 hours. The first hour counts as one.";
-      const items = document.createDocumentFragment();
-      for (const { story, value, index } of ranked) {
-        const pick = element("li");
-        const discussion = link(story.title, "/item?id=" + story.id);
-        const rank = story.nativeRows[0].querySelector(".rank")?.textContent?.match(/\d+/)?.[0] || String(index + 1);
-        const locate = element("button", "← #" + rank);
-        locate.type = "button";
-        locate.className = "hnt-guide-locate";
-        locate.title = "Locate story #" + rank + " in the list";
-        locate.setAttribute("aria-label", locate.title + ": " + story.title);
-        locate.addEventListener("click", () => {
-          story.nativeTitle.focus({ preventScroll: true });
-          story.nativeTitle.scrollIntoView({ block: "center" });
-          mark(story, pick);
-        });
-        const metric = element("div");
-        metric.className = "hnt-guide-metric";
-        const track = element("span");
-        track.className = "hnt-guide-track";
-        track.setAttribute("aria-hidden", "true");
-        const bar = element("span");
-        bar.style.width = 100 * value / ranked[0].value + "%";
-        track.append(bar);
-        const rate = value < 0.1 ? "<0.1" : value.toLocaleString(void 0, { maximumFractionDigits: 1 });
-        metric.append(track, element("span", recent2 ? rate + " comments/h" : story.comments.toLocaleString() + (story.comments === 1 ? " comment" : " comments")));
-        pick.append(discussion, locate, metric);
-        pick.addEventListener("pointerenter", () => mark(story, pick));
-        pick.addEventListener("focusin", () => mark(story, pick));
-        pick.addEventListener("pointerleave", () => {
-          if (target?.pick === pick && !pick.matches(":focus-within") && document.activeElement !== story.nativeTitle) mark();
-        });
-        pick.addEventListener("focusout", (event) => {
-          if (!pick.contains(event.relatedTarget)) mark();
-        });
-        items.append(pick);
+      const now = Date.now();
+      const facts = batch.map((job) => jobFacts(job, now));
+      charts.update(facts);
+      const { counts, group, bars, columns, chips, filters } = charts;
+      showRows(batch, (index) => charts.matches(facts[index]));
+      const shown = facts.filter(charts.matches).length;
+      scope.textContent = filters.size ? "Showing " + shown + " of " + plural(batch.length, "job") + ": " + charts.chosen() : plural(batch.length, "loaded job") + " from " + plural(counts("company").length, "company", "companies");
+      hint.hidden = Boolean(filters.size);
+      const unstatedLast = (entry) => Number(entry.value === unstatedRole);
+      const sections = [group(
+        "Roles",
+        bars("role", counts("role").sort((a, b) => unstatedLast(a) - unstatedLast(b))),
+        "A job that names several roles counts in each."
+      )];
+      const batches = counts("batch").sort((a, b) => batchOrder(b.value) - batchOrder(a.value));
+      if (batches.length) sections.push(group("YC batch", chips("batch", batches, batchName), batchNote(facts, now)));
+      if (counts("age").length) {
+        const rate = jobsPerWeek(batch.map((job) => job.postedAt));
+        sections.push(group(
+          "Time since posting",
+          columns("age", ageBuckets, (value) => "Posted " + value + " ago"),
+          rate === void 0 ? void 0 : "About " + plural(Math.max(1, Math.round(rate)), "new job") + " a week."
+        ));
       }
-      picks.replaceChildren(items);
-      note.textContent = "";
-      if (!ranked.length) {
-        note.textContent = "No stories posted in the last 24 hours have comments.";
-      } else if (!recent2) {
-        const leaders = ranked.slice(0, 3);
-        const share = Math.round(100 * leaders.reduce((sum, { story }) => sum + story.comments, 0) / total);
-        const subject = leaders.length === 1 ? "The top thread has" : "The top " + leaders.length + " threads have";
-        note.textContent = subject + " " + share + "% of loaded comments.";
+      if (counts("level").length) sections.push(group("Level", bars("level")));
+      if (counts("place").length) {
+        const unstated = facts.filter((job) => !job.place.length).length;
+        sections.push(group(
+          "Location",
+          bars("place"),
+          unstated ? plural(unstated, "job title") + (unstated === 1 ? " does" : " do") + " not give a location." : void 0
+        ));
       }
-      note.hidden = !note.textContent;
+      const repeats = counts("company").filter(({ total }) => total > 1);
+      if (repeats.length) sections.push(group("Companies with several posts", bars("company", repeats)));
+      charts.show(sections);
     }
-    function mode(value) {
-      if (recent2 === value) return;
-      recent2 = value;
-      paint();
-    }
-    most.addEventListener("click", () => mode(false));
-    active.addEventListener("click", () => mode(true));
     function detach() {
-      mark();
-      if (grid.parentNode) grid.replaceWith(table2);
+      showRows(batch);
+      unmount();
     }
     function refresh(next = batch) {
-      const nextLimit = Number(settings.classicGuideCount);
-      const changed = batch !== next || limit !== nextLimit;
-      limit = nextLimit;
+      const changed = batch !== next;
       batch = next;
-      if (settings.layout !== "classic" || !settings.classicGuide || !wide.matches || !batch.some((story) => story.comments > 0)) {
+      if (settings.layout !== "classic" || !settings.classicGuide || !wide.matches || !batch.length) {
         detach();
       } else if (!grid.isConnected) {
-        table2.before(grid);
-        grid.append(table2, panel, connector);
+        attach();
         paint();
       } else if (changed) paint();
     }
     wide.addEventListener("change", () => refresh(), { signal });
-    signal.addEventListener("abort", () => {
-      detach();
-      cancelAnimationFrame(frame);
-    }, { once: true });
+    signal.addEventListener("abort", detach, { once: true });
     return refresh;
   }
 
@@ -9487,10 +10352,10 @@
     const sort = element("select");
     sort.setAttribute("aria-label", "Sort stories");
     for (const [value, label] of choices.explorerSort) sort.add(new Option(label, value));
-    const views = element("div");
-    views.className = "explorer-views";
-    views.setAttribute("role", "group");
-    views.setAttribute("aria-label", "Explorer view");
+    const views2 = element("div");
+    views2.className = "explorer-views";
+    views2.setAttribute("role", "group");
+    views2.setAttribute("aria-label", "Explorer view");
     let view = "cards";
     let focusedGroup = "";
     for (const [value, label] of choices.explorerView) {
@@ -9501,8 +10366,9 @@
         view = value;
         focusedGroup = "";
         apply();
+        chooseView({ layout: "explorer", explorerView: value });
       });
-      views.append(button);
+      views2.append(button);
     }
     const graphTools = element("div");
     graphTools.className = "graph-tools";
@@ -9518,7 +10384,7 @@
       relation.focus();
     });
     graphTools.append(relationLabel, resetGroup);
-    toolbar.append(search, sort, views, graphTools);
+    toolbar.append(search, sort, views2, graphTools);
     let selectedKind = activeKind;
     function apply() {
       const fields = new FormData(form);
@@ -9546,7 +10412,7 @@
       if (sort.value === "points") matches.sort((a, b) => b.points - a.points);
       if (sort.value === "comments") matches.sort((a, b) => b.comments - a.comments);
       clear.disabled = !(kind !== activeKind || minimum || domain.value || terms.length || focusedGroup);
-      for (const button of views.querySelectorAll("button")) {
+      for (const button of views2.querySelectorAll("button")) {
         button.setAttribute("aria-pressed", String(button.value === view));
       }
       const graph = view === "graph";
@@ -9605,11 +10471,12 @@
     }
     return { rail, toolbar, search, setStories, pending, refreshFeedCounts, refresh() {
       refreshFeedCounts();
-      if (defaultView !== settings.explorerView || defaultRelation !== settings.graphRelation) {
-        defaultView = settings.explorerView;
-        defaultRelation = settings.graphRelation;
-        view = defaultView;
-        relation.value = defaultRelation;
+      if (defaultView !== settings.explorerView) {
+        defaultView = view = settings.explorerView;
+        focusedGroup = "";
+      }
+      if (defaultRelation !== settings.graphRelation) {
+        relation.value = defaultRelation = settings.graphRelation;
         focusedGroup = "";
       }
       if (defaultSort !== settings.explorerSort) {
@@ -10039,7 +10906,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     let frame;
     let batch = stories;
     const renderNative = nativeStoryList(stories);
-    const refreshGuide = discussionGuide(table2, signal);
+    const refreshGuide = (section.path === "/jobs" ? jobsGuide : discussionGuide)(table2, signal);
     let visible = stories;
     let opening = "";
     function updateTotal() {
@@ -10549,6 +11416,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
   }
 
   // src/main.ts
+  var refreshLists;
+  var refreshCommentList;
   var inbox;
   var feedNavigation;
   var refreshDiscussionShortcuts;
@@ -10561,13 +11430,15 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
     previewActive = preview;
     const previous = lastRender;
     lastRender = settings;
+    refreshLists?.();
     const changed = (...keys) => !previous || keys.some((key) => settings[key] !== previous[key]);
     if (changed("theme", "accent", "focus", "touch", "muteGreenNames") || JSON.stringify(previous?.themePalettes) !== JSON.stringify(settings.themePalettes)) applyAppearance();
+    if (changed("commentInsights")) refreshCommentList?.();
     if (changed("commentPeek", "layout")) peek?.refresh();
     if (changed("classicKeys", "layout")) refreshClassic?.();
     const icons = changed("favicons", "faviconSize", "faviconSource", "faviconBackdrop", "faviconFallback");
     const countKey = explorerSection(location.pathname)?.key;
-    if (countKey && changed("explorerCount", countKey, "explorerAskCount", "explorerShowCount", "explorerJobsCount") || icons || endingPreview && settings.layout === "classic" || changed("layout", "classicGuide", "classicGuideCount", "explorerView", "explorerSort", "graphRelation", "inboxKeys", "inboxWidth", "inboxDensity", "inboxCSS")) {
+    if (countKey && changed("explorerCount", countKey, "explorerAskCount", "explorerShowCount", "explorerJobsCount") || icons || endingPreview && settings.layout === "classic" || changed("layout", "classicGuide", "classicGuideCount", "storyInsights", "explorerView", "explorerSort", "graphRelation", "inboxKeys", "inboxWidth", "inboxDensity", "inboxCSS")) {
       if (settings.layout !== "explorer") feedNavigation?.cancel();
       inbox?.refresh(preview);
     }
@@ -10589,6 +11460,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
         refreshPage(event.data.preview === true);
       });
     }
+    const listing = storyListing();
+    refreshLists = setupLists(Boolean(listing));
     const syncSettings = setupSettings(refreshPage);
     refreshDiscussionShortcuts = setupDiscussionShortcuts();
     let lifetime = new AbortController();
@@ -10598,7 +11471,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       inbox = setupInbox(listing2, updateReader, signal, (path) => void feedNavigation?.navigate(path), (rows) => peek?.bindRows(rows));
       refreshClassic = setupClassicShortcuts(listing2, peek, signal);
     }
-    const listing = storyListing();
     if (listing) {
       feedNavigation = setupFeedNavigation(() => {
         lifetime.abort();
@@ -10611,8 +11483,18 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--hnt-focus); out
       mountListing(listing);
     } else {
       peek = setupCommentPeek(lifetime.signal);
+      refreshCommentList = setupCommentList();
     }
     refreshPage();
+    document.addEventListener("hnt-choose-view", (event) => {
+      const { layout, explorerView } = event.detail;
+      setSettings({ ...settings, layout, explorerView: explorerView || settings.explorerView });
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(settings));
+      } catch {
+      }
+      refreshPage();
+    });
     window.addEventListener("storage", (event) => {
       if (event.key !== storageKey && event.key !== null) return;
       if (syncSettings) syncSettings(readSettings());

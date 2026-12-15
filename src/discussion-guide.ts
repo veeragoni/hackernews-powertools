@@ -1,11 +1,12 @@
+import { guidePanel } from './guide-panel.js';
 import { element, link } from './hn.js';
+import { showRows } from './insights.js';
+import type { StoryDetails } from './story-facts.js';
+import { storyInsights } from './story-insights.js';
 import { settings } from './settings.js';
 
-interface GuideStory {
+interface GuideStory extends StoryDetails {
   id: string;
-  title: string;
-  comments: number;
-  postedAt: number;
   nativeTitle: HTMLAnchorElement;
   nativeRows: HTMLTableRowElement[];
 }
@@ -27,23 +28,7 @@ export function rankedDiscussions<T extends { comments: number; postedAt: number
 }
 
 export function discussionGuide(table: HTMLTableElement, signal: AbortSignal) {
-  const wide = matchMedia('(min-width: 1100px)');
-  const grid = element('div');
-  grid.className = 'hnt-guide-layout';
-  const panel = element('aside');
-  panel.className = 'hnt-guide';
-  panel.setAttribute('aria-label', 'Discussion guide');
-  const title = element('h2', 'Discussion guide');
-  const heading = element('div');
-  heading.className = 'hnt-guide-heading';
-  const configure = element('button', 'Settings');
-  configure.type = 'button';
-  configure.setAttribute('aria-label', 'Discussion guide settings');
-  configure.setAttribute('aria-haspopup', 'dialog');
-  configure.setAttribute('aria-controls', 'hnt-settings');
-  configure.addEventListener('click', () => document.dispatchEvent(new Event('hnt-open-guide-settings')));
-  heading.append(title, configure);
-  const scope = element('p');
+  const { wide, grid, panel, scope, attach, detach: unmount } = guidePanel(table, 'Discussion guide', 'classicGuideCount');
   const modes = element('div');
   modes.className = 'hnt-guide-modes';
   modes.setAttribute('role', 'group');
@@ -57,7 +42,9 @@ export function discussionGuide(table: HTMLTableElement, signal: AbortSignal) {
   const picks = element('ol');
   const note = element('p');
   note.className = 'hnt-guide-note';
-  panel.append(heading, scope, modes, method, picks, note);
+  const charts = storyInsights(paint);
+  scope.setAttribute('role', 'status');
+  panel.append(modes, method, picks, note, charts.root);
 
   const ns = 'http://www.w3.org/2000/svg';
   const connector = document.createElementNS(ns, 'svg');
@@ -71,6 +58,7 @@ export function discussionGuide(table: HTMLTableElement, signal: AbortSignal) {
   let batch: GuideStory[] = [];
   let recent = false;
   let limit = Number(settings.classicGuideCount);
+  let withInsights = settings.storyInsights;
   let target: { story: GuideStory; pick: HTMLElement } | undefined;
   let frame = 0;
   function draw() {
@@ -114,18 +102,24 @@ export function discussionGuide(table: HTMLTableElement, signal: AbortSignal) {
 
   function paint() {
     mark();
-    const ranked = rankedDiscussions(batch, recent, Date.now(), limit);
-    const total = batch.reduce((sum, story) => sum + story.comments, 0);
-    scope.textContent = batch.length.toLocaleString() + ' loaded stories · ' + total.toLocaleString() + ' comments';
+    charts.root.hidden = !settings.storyInsights;
+    const matches = settings.storyInsights ? charts.paint(batch) : undefined;
+    showRows(batch, index => !matches || matches[index]);
+    const shown = batch.filter((_, index) => !matches || matches[index]);
+    const filtered = matches && charts.filters.size > 0;
+    const ranked = rankedDiscussions(shown, recent, Date.now(), limit);
+    const total = shown.reduce((sum, story) => sum + story.comments, 0);
+    scope.textContent = (filtered ? 'Showing ' + shown.length + ' of ' : '') + batch.length.toLocaleString() +
+      (filtered ? ' stories: ' + charts.chosen() : ' loaded stories') + ' · ' + total.toLocaleString() + ' comments';
     most.setAttribute('aria-pressed', String(!recent));
     active.setAttribute('aria-pressed', String(recent));
     method.hidden = !recent;
     method.textContent = 'Comments per hour for stories posted in the last 24 hours. The first hour counts as one.';
     const items = document.createDocumentFragment();
-    for (const { story, value, index } of ranked) {
+    for (const { story, value } of ranked) {
       const pick = element('li');
       const discussion = link(story.title, '/item?id=' + story.id);
-      const rank = story.nativeRows[0].querySelector('.rank')?.textContent?.match(/\d+/)?.[0] || String(index + 1);
+      const rank = story.nativeRows[0].querySelector('.rank')?.textContent?.match(/\d+/)?.[0] || String(batch.indexOf(story) + 1);
       const locate = element('button', '← #' + rank);
       locate.type = 'button';
       locate.className = 'hnt-guide-locate';
@@ -159,12 +153,12 @@ export function discussionGuide(table: HTMLTableElement, signal: AbortSignal) {
     picks.replaceChildren(items);
     note.textContent = '';
     if (!ranked.length) {
-      note.textContent = 'No stories posted in the last 24 hours have comments.';
+      note.textContent = recent ? 'No stories posted in the last 24 hours have comments.' : 'These stories have no comments yet.';
     } else if (!recent) {
       const leaders = ranked.slice(0, 3);
       const share = Math.round(100 * leaders.reduce((sum, { story }) => sum + story.comments, 0) / total);
       const subject = leaders.length === 1 ? 'The top thread has' : 'The top ' + leaders.length + ' threads have';
-      note.textContent = subject + ' ' + share + '% of loaded comments.';
+      note.textContent = subject + ' ' + share + '% of ' + (filtered ? 'comments on these stories.' : 'loaded comments.');
     }
     note.hidden = !note.textContent;
   }
@@ -178,18 +172,21 @@ export function discussionGuide(table: HTMLTableElement, signal: AbortSignal) {
   active.addEventListener('click', () => mode(true));
   function detach() {
     mark();
-    if (grid.parentNode) grid.replaceWith(table);
+    showRows(batch);
+    unmount();
   }
   function refresh(next = batch) {
     const nextLimit = Number(settings.classicGuideCount);
-    const changed = batch !== next || limit !== nextLimit;
+    const changed = batch !== next || limit !== nextLimit || withInsights !== settings.storyInsights;
+    withInsights = settings.storyInsights;
     limit = nextLimit;
     batch = next;
-    if (settings.layout !== 'classic' || !settings.classicGuide || !wide.matches || !batch.some(story => story.comments > 0)) {
+    if (settings.layout !== 'classic' || !settings.classicGuide || !wide.matches ||
+        !(settings.storyInsights ? batch.length : batch.some(story => story.comments > 0))) {
       detach();
     } else if (!grid.isConnected) {
-      table.before(grid);
-      grid.append(table, panel, connector);
+      attach();
+      grid.append(connector);
       paint();
     } else if (changed) paint();
   }

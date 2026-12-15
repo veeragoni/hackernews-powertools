@@ -1,0 +1,29 @@
+.hnt-insights section { padding: 10px 0 2px; border-top: 1px solid color-mix(in srgb, var(--hnt-border) 52%, transparent); }
+.hnt-insights h3 { margin: 0 0 6px; color: var(--hnt-text); font: 650 14px/1.4 system-ui, sans-serif; }
+.hnt-insights section > p { margin: 6px 0 8px; color: var(--hnt-muted); font: 12px/1.5 system-ui, sans-serif; }
+.hnt-insight-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 24px; align-items: start; }
+#hnmain .hnt-insights section button { border: 0; background: transparent; cursor: pointer; border-radius: 4px; padding: 3px 4px; color: var(--hnt-text); font: 12px/1.35 system-ui, sans-serif; }
+#hnmain .hnt-insights section button:hover:enabled { background: color-mix(in srgb, var(--hnt-focus) 10%, transparent); }
+#hnmain .hnt-insights section button[aria-pressed=true] { background: color-mix(in srgb, var(--hnt-focus) 18%, transparent); outline: 1px solid var(--hnt-focus); }
+#hnmain .hnt-insights section button:focus-visible { outline: 2px solid var(--hnt-focus); outline-offset: 0; }
+#hnmain .hnt-insights section button:disabled { opacity: .45; cursor: default; }
+.hnt-insights b { font-weight: 600; font-variant-numeric: tabular-nums; }
+#hnmain .hnt-insights .hnt-insights-clear { border: 0; margin: 0 0 8px; padding: 2px 0; background: transparent; cursor: pointer; font-family: system-ui, sans-serif; color: var(--hnt-focus); font-size: 12px; text-decoration: underline; }
+#hnmain .hnt-insights .hnt-insight-bar { display: grid; grid-template-columns: minmax(0, 1fr) 38% 2.5ch; align-items: center; gap: 8px; width: 100%; text-align: start; }
+.hnt-insight-bar .hnt-guide-track { width: 100%; height: 7px; border-radius: 2px; overflow: hidden; }
+.hnt-insight-bar b { text-align: end; }
+.hnt-insight-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+#hnmain .hnt-insights .hnt-insight-chip { display: inline-flex; gap: 5px; padding: 3px 7px; background: color-mix(in srgb, var(--hnt-focus) var(--tint), transparent); }
+.hnt-insight-columns { display: grid; gap: 4px; }
+#hnmain .hnt-insights .hnt-insight-column { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 92px; padding-inline: 0; white-space: nowrap; }
+.hnt-insight-column i { width: 70%; min-height: 1px; margin: 3px 0; border-radius: 2px 2px 0 0; background: var(--hnt-focus); }
+#hn-tools-panel .hnt-insights { margin-block: 8px 12px; }
+#hn-tools-panel .hnt-insights > p { margin: 0 0 6px; color: var(--hnt-muted); }
+.hnt-insights [hidden] { display: none; }
+.hnt-insight-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 24px; }
+#hn-tools-panel .hnt-insight-picks ol { margin: 0 0 8px; padding: 0; list-style: none; font: 13px/1.5 system-ui, sans-serif; }
+.hnt-insight-picks li { padding: 5px 0; }
+#hn-tools-panel .hnt-insight-picks a { color: var(--hnt-text); text-decoration: none; }
+#hn-tools-panel .hnt-insight-picks a:is(:hover, :focus-visible) { text-decoration: underline; }
+.hnt-insight-picks small { display: block; color: var(--hnt-muted); font-size: 12px; }
+#hnmain tr.hnt-insight-match .default { box-shadow: inset 3px 0 var(--hnt-focus); padding-inline-start: 8px; background: color-mix(in srgb, var(--hnt-focus) 7%, transparent); }
