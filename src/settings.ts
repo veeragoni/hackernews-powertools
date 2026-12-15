@@ -91,7 +91,7 @@ export const choices: Record<string, [string, string][]> = {
   readerWidth: [['800', '800 px'], ['1040', '1040 px'], ['1360', '1360 px']],
   readerSize: [['14', '14 px'], ['16', '16 px'], ['18', '18 px'], ['20', '20 px']],
   peekLength: [['full', 'Full text'], ['180', '180 characters'], ['420', '420 characters'], ['800', '800 characters']],
-  threadChatLayout: [['split', 'Chat on the right'], ['inline', 'Chat below tools']],
+  threadChatLayout: [['split', 'On the right'], ['inline', 'Below the other tools']],
   summaryMode: [['auto', 'Automatic'], ['browser', 'Browser AI only'], ['chatpanel', 'ChatPanel']],
   summaryLength: [['short', 'Short'], ['medium', 'Medium'], ['long', 'Long']],
   userSort: [

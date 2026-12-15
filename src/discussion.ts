@@ -212,8 +212,11 @@ function addThreadOverview(tools: HTMLElement, workspace: HTMLElement) {
       };
     };
     let summary = '';
-    const stopSummary = settings.threadSummary && addThreadSummary(tools, readThread, text => { summary = text; });
-    const stopChat = settings.threadChat && addThreadChat(workspace, readThread, () => summary);
+    const assistant = element('div');
+    assistant.className = 'hnt-tools-assistant';
+    workspace.append(assistant);
+    const stopSummary = settings.threadSummary && addThreadSummary(assistant, readThread, text => { summary = text; });
+    const stopChat = settings.threadChat && addThreadChat(assistant, readThread, () => summary);
     disposeDiscussionAI = () => { if (stopSummary) stopSummary(); if (stopChat) stopChat(); };
   }
   if (!next || (!showLinks && !settings.participantCount)) return;
@@ -497,7 +500,6 @@ export function renderDiscussion(preview = false) {
       const ordered = [...comments].sort((a, b) => compareDate(a, b, direction));
       for (const comment of ordered) entries.append(commentEntry(comment));
       list.replaceChildren(entries);
-      list.scrollTop = 0;
     }
 
     sort.addEventListener('change', () => {
@@ -524,5 +526,5 @@ export function renderDiscussion(preview = false) {
   if (!settings.threadInsights && !settings.users && !settings.threads && !settings.timeline) {
     panel.append(element('p', 'Turn on a discussion tool in HN settings.'));
   }
-  overview.append(panel);
+  overview.prepend(panel);
 }

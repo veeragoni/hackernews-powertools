@@ -2,7 +2,7 @@
 // @name         Hacker News Power Tools
 // @author       Suresh Veeragoni
 // @namespace    https://news.ycombinator.com/
-// @version      1.35.0
+// @version      1.35.1
 // @description  Customize HN appearance, browse stories in an inbox, and explore discussions.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/veeragoni/hackernews-powertools/refs/heads/main/hackernews-powertools.user.js
@@ -282,7 +282,7 @@
     readerWidth: [["800", "800 px"], ["1040", "1040 px"], ["1360", "1360 px"]],
     readerSize: [["14", "14 px"], ["16", "16 px"], ["18", "18 px"], ["20", "20 px"]],
     peekLength: [["full", "Full text"], ["180", "180 characters"], ["420", "420 characters"], ["800", "800 characters"]],
-    threadChatLayout: [["split", "Chat on the right"], ["inline", "Chat below tools"]],
+    threadChatLayout: [["split", "On the right"], ["inline", "Below the other tools"]],
     summaryMode: [["auto", "Automatic"], ["browser", "Browser AI only"], ["chatpanel", "ChatPanel"]],
     summaryLength: [["short", "Short"], ["medium", "Medium"], ["long", "Long"]],
     userSort: [
@@ -1703,10 +1703,12 @@ word words work worked working works world worse worst worth would wouldn write 
 #hn-tools-panel { container: hn-tools / inline-size; }
 #hn-tools-panel > summary { width: fit-content; padding: 7px 4px; }
 #hn-tools-panel > .hnt-tools-workspace { padding: 0 8px 12px; }
-#hn-tools-panel .hnt-tools-overview > p:first-child { margin: 4px 0 8px; color: var(--hnt-muted); }
+#hn-tools-panel .hnt-tools-overview > p { margin: 4px 0 8px; color: var(--hnt-muted); }
 #hn-tools-panel .hnt-tools-overview > details { margin-block-start: 8px; }
-.hnt-tools-overview { min-width: 0; overflow-wrap: anywhere; }
-#hnt-thread-chat { min-width: 0; margin-top: 10px; border: 1px solid var(--hnt-border); border-radius: 9px; background: var(--hnt-control); color: var(--hnt-text); }
+.hnt-tools-overview, .hnt-tools-assistant { min-width: 0; overflow-wrap: anywhere; }
+.hnt-tools-assistant { margin-top: 8px; }
+#hnt-thread-summary + #hnt-thread-chat { margin-top: 10px; }
+#hnt-thread-chat { min-width: 0; border: 1px solid var(--hnt-border); border-radius: 9px; background: var(--hnt-control); color: var(--hnt-text); }
 #hnt-thread-chat > summary { padding: 9px 12px; }
 #hnt-thread-chat[open] > summary { border-bottom: 1px solid var(--hnt-border); }
 #hnt-thread-chat .hnt-chat-starters:not([hidden]) { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 12px 0; }
@@ -1722,25 +1724,9 @@ word words work worked working works world worse worst worth would wouldn write 
 #hnt-thread-chat article > div > strong { font-size: .88em; color: var(--hnt-muted); }
 #hnt-thread-chat .hnt-chat-answer { margin-block: 8px; padding-inline-start: 10px; border-inline-start: 2px solid var(--hnt-border); }
 @container hn-tools (min-width: 700px) {
-  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> #hnt-thread-chat):has(.hnt-tools-overview > :not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 8px; }
-  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> #hnt-thread-chat) > .hnt-tools-overview { max-height: 70vh; overflow: auto; }
-  #hn-tools-panel[data-chat-layout="split"] #hnt-thread-chat { margin-top: 0; }
-  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(.hnt-tools-overview > :not([hidden])) > #hnt-thread-chat[open] {
-    align-self: stretch;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  #hn-tools-panel[data-chat-layout="split"] #hnt-thread-chat[open]::details-content {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(.hnt-tools-overview > :not([hidden])) #hnt-thread-chat[open] .hnt-chat-transcript {
-    contain: size;
-    flex: 1 1 0;
-    min-height: min(9rem, 18vh);
-    max-height: none;
-  }
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> .hnt-tools-assistant):has(.hnt-tools-overview > :not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 8px; }
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-assistant { margin-top: 0; }
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-overview > details:first-child { margin-top: 0; }
 }
 
 #hn-tools-panel .hnt-summary-output { overflow-wrap: anywhere; max-width: 80ch; }
@@ -1755,7 +1741,6 @@ word words work worked working works world worse worst worth would wouldn write 
 #hnt-thread-chat textarea { margin-block: .7em .4em; display: block; box-sizing: border-box; width: 100%; padding: .5em; font: inherit; }
 #hnt-thread-chat .hnt-chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
 #hnt-chat-send-hint { color: var(--hnt-muted); }
-#hnt-thread-chat .hnt-chat-transcript { max-height: 55vh; overflow-y: auto; }
 #hnt-thread-chat .hnt-streaming { white-space: pre-wrap; }
 #hnt-thread-chat article + article { margin-top: 14px; }
 #hn-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
@@ -1764,11 +1749,7 @@ word words work worked working works world worse worst worth would wouldn write 
 #hn-discussion-tools .hnt-timeline-controls { margin: 6px 0; }
 #hn-discussion-tools .hnt-timeline-controls select { margin-inline-start: .5em; }
 #hn-discussion-tools .hnt-timeline-controls [role="status"] { margin-inline-start: .5em; }
-#hn-discussion-tools .hnt-timeline {
-  max-height: 65vh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
+#hn-discussion-tools .hnt-timeline { overflow-wrap: anywhere; }
 #hn-discussion-tools article {
   padding: 8px 0;
   border-top: 1px solid var(--hnt-border);
@@ -2861,7 +2842,7 @@ word words work worked working works world worse worst worth would wouldn write 
     addField(aiOptions, "rememberThreadChat", "Remember chat for each discussion");
     addField(aiOptions, "chatEnterToSend", "Press Enter to send chat messages");
     addField(aiOptions, "streamChat", "Stream discussion chat replies");
-    addField(aiOptions, "threadChatLayout", "Discussion chat layout", choices.threadChatLayout);
+    addField(aiOptions, "threadChatLayout", "Summary and chat position", choices.threadChatLayout);
     addField(aiOptions, "summaryMode", "AI provider", choices.summaryMode);
     const chatPanel = chatPanelSettings(tools, dialog);
     fields.set("chatPanelGateway", chatPanel.gateway);
@@ -2905,8 +2886,9 @@ word words work worked working works world worse worst worth would wouldn write 
       const chatEnabled = fields.get("threadChat").checked;
       fields.get("chatEnterToSend").disabled = !chatEnabled;
       fields.get("rememberThreadChat").disabled = !chatEnabled;
-      fields.get("streamChat").disabled = fields.get("threadChatLayout").disabled = !chatEnabled;
+      fields.get("streamChat").disabled = !chatEnabled;
       const aiEnabled = summaryEnabled || chatEnabled;
+      fields.get("threadChatLayout").disabled = !aiEnabled;
       fields.get("summaryLength").disabled = !summaryEnabled;
       fields.get("summaryMode").disabled = !aiEnabled;
       chatPanel.group.disabled = !aiEnabled || fields.get("summaryMode").value === "browser";
@@ -8788,7 +8770,6 @@ word words work worked working works world worse worst worth would wouldn write 
         if (entry.answer) renderMarkdown(result, entry.answer);
         if (entry.state !== "complete") result.append(element("p", labels[entry.state]));
       }
-      log.scrollTop = log.scrollHeight;
       sync();
     }
     function onStorage(event) {
@@ -8889,9 +8870,9 @@ word words work worked working works world worse worst worth would wouldn write 
       };
       window.addEventListener("pagehide", interrupt);
       activeInterrupt = interrupt;
-      log.scrollTop = log.scrollHeight;
       question.value = "";
       sync();
+      reply.scrollIntoView({ block: "nearest" });
       status.textContent = local ? "Preparing the on-device model…" : "Reading discussion evidence…";
       let session;
       try {
@@ -8909,7 +8890,6 @@ word words work worked working works world worse worst worth would wouldn write 
         status.textContent = "Answering from " + evidence.commentsCollected + " collected comments…";
         const onDelta = settings.streamChat ? (text2) => {
           if (!text2 || signal.aborted) return;
-          const atBottom2 = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
           if (!entry.answer) {
             result.replaceChildren();
             result.classList.add("hnt-streaming");
@@ -8922,7 +8902,6 @@ word words work worked working works world worse worst worth would wouldn write 
             lastSave = Date.now();
           }
           result.append(text2);
-          if (atBottom2) log.scrollTop = log.scrollHeight;
         } : void 0;
         let answer;
         if (session) {
@@ -8938,10 +8917,7 @@ word words work worked working works world worse worst worth would wouldn write 
         }
         signal.throwIfAborted();
         if (!answer.trim()) throw new Error("The model returned an empty reply.");
-        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
         renderMarkdown(result, answer);
-        if (atBottom && entry.answer) log.scrollTop = log.scrollHeight;
-        else if (atBottom) log.scrollTop = Math.min(log.scrollHeight, reply.offsetTop - log.offsetTop);
         entry.answer = answer;
         entry.state = "complete";
         const coverage = evidence.authorCoverage.map((c) => c.included + " of " + c.found + " comments by " + c.author + (c.shortened ? " (" + c.shortened + " shortened)" : "")).join(" · ");
@@ -9045,7 +9021,6 @@ word words work worked working works world worse worst worth would wouldn write 
       for (const { id } of comments) document.getElementById(id)?.classList.toggle("hnt-insight-match", marked.has(id));
       matches.replaceChildren(...filters.size ? shown.map(entry) : []);
       matches.hidden = !filters.size;
-      matches.scrollTop = 0;
     }
     if (panel.open) paint();
     else panel.addEventListener("toggle", () => {
@@ -9422,10 +9397,13 @@ word words work worked working works world worse worst worth would wouldn write 
         };
       };
       let summary = "";
-      const stopSummary = settings.threadSummary && addThreadSummary(tools, readThread, (text2) => {
+      const assistant = element("div");
+      assistant.className = "hnt-tools-assistant";
+      workspace.append(assistant);
+      const stopSummary = settings.threadSummary && addThreadSummary(assistant, readThread, (text2) => {
         summary = text2;
       });
-      const stopChat = settings.threadChat && addThreadChat(workspace, readThread, () => summary);
+      const stopChat = settings.threadChat && addThreadChat(assistant, readThread, () => summary);
       disposeDiscussionAI = () => {
         if (stopSummary) stopSummary();
         if (stopChat) stopChat();
@@ -9689,7 +9667,6 @@ word words work worked working works world worse worst worth would wouldn write 
         const ordered = [...comments].sort((a, b) => compareDate(a, b, direction));
         for (const comment of ordered) entries.append(commentEntry(comment));
         list2.replaceChildren(entries);
-        list2.scrollTop = 0;
       }, renderIfOpen2 = function() {
         if (panel.open && timeline.open && !list2.hasChildNodes()) renderTimeline2();
       };
@@ -9730,7 +9707,7 @@ word words work worked working works world worse worst worth would wouldn write 
     if (!settings.threadInsights && !settings.users && !settings.threads && !settings.timeline) {
       panel.append(element("p", "Turn on a discussion tool in HN settings."));
     }
-    overview.append(panel);
+    overview.prepend(panel);
   }
 
   // src/favicons.ts

@@ -209,7 +209,7 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
   addField(aiOptions, 'rememberThreadChat', 'Remember chat for each discussion');
   addField(aiOptions, 'chatEnterToSend', 'Press Enter to send chat messages');
   addField(aiOptions, 'streamChat', 'Stream discussion chat replies');
-  addField(aiOptions, 'threadChatLayout', 'Discussion chat layout', choices.threadChatLayout);
+  addField(aiOptions, 'threadChatLayout', 'Summary and chat position', choices.threadChatLayout);
   addField(aiOptions, 'summaryMode', 'AI provider', choices.summaryMode);
   const chatPanel = chatPanelSettings(tools, dialog);
   fields.set('chatPanelGateway', chatPanel.gateway);
@@ -260,8 +260,9 @@ export function setupSettings(refreshPage: (preview: boolean) => void) {
     const chatEnabled = (fields.get('threadChat') as HTMLInputElement).checked;
     fields.get('chatEnterToSend')!.disabled = !chatEnabled;
     fields.get('rememberThreadChat')!.disabled = !chatEnabled;
-    fields.get('streamChat')!.disabled = fields.get('threadChatLayout')!.disabled = !chatEnabled;
+    fields.get('streamChat')!.disabled = !chatEnabled;
     const aiEnabled = summaryEnabled || chatEnabled;
+    fields.get('threadChatLayout')!.disabled = !aiEnabled;
     fields.get('summaryLength')!.disabled = !summaryEnabled;
     fields.get('summaryMode')!.disabled = !aiEnabled;
     chatPanel.group.disabled = !aiEnabled || fields.get('summaryMode')!.value === 'browser';

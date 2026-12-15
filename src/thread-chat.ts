@@ -103,7 +103,6 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
       if (entry.answer) renderMarkdown(result, entry.answer);
       if (entry.state !== 'complete') result.append(element('p', labels[entry.state]));
     }
-    log.scrollTop = log.scrollHeight;
     sync();
   }
   function onStorage(event: StorageEvent) {
@@ -179,9 +178,9 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
     const interrupt = () => { interrupted = true; save(); cancel(); };
     window.addEventListener('pagehide', interrupt);
     activeInterrupt = interrupt;
-    log.scrollTop = log.scrollHeight;
     question.value = '';
     sync();
+    reply.scrollIntoView({ block: 'nearest' });
     status.textContent = local ? 'Preparing the on-device model…' : 'Reading discussion evidence…';
     let session: Awaited<ReturnType<NonNullable<typeof api>['create']>> | undefined;
     try {
@@ -199,7 +198,6 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
       status.textContent = 'Answering from ' + evidence.commentsCollected + ' collected comments…';
       const onDelta = settings.streamChat ? (text: string) => {
         if (!text || signal.aborted) return;
-        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
         if (!entry.answer) {
           result.replaceChildren();
           result.classList.add('hnt-streaming');
@@ -209,7 +207,6 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
         entry.answer += text;
         if (Date.now() - lastSave >= 500) { save(); lastSave = Date.now(); }
         result.append(text);
-        if (atBottom) log.scrollTop = log.scrollHeight;
       } : undefined;
       let answer: string;
       if (session) {
@@ -224,10 +221,7 @@ export function addThreadChat(tools: HTMLElement, readThread: ReadThread, readSu
       }
       signal.throwIfAborted();
       if (!answer.trim()) throw new Error('The model returned an empty reply.');
-      const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 12;
       renderMarkdown(result, answer);
-      if (atBottom && entry.answer) log.scrollTop = log.scrollHeight;
-      else if (atBottom) log.scrollTop = Math.min(log.scrollHeight, reply.offsetTop - log.offsetTop);
       entry.answer = answer;
       entry.state = 'complete';
       const coverage = evidence.authorCoverage.map(c => c.included + ' of ' + c.found + ' comments by ' + c.author +

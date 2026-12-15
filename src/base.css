@@ -360,10 +360,12 @@
 #hn-tools-panel { container: hn-tools / inline-size; }
 #hn-tools-panel > summary { width: fit-content; padding: 7px 4px; }
 #hn-tools-panel > .hnt-tools-workspace { padding: 0 8px 12px; }
-#hn-tools-panel .hnt-tools-overview > p:first-child { margin: 4px 0 8px; color: var(--hnt-muted); }
+#hn-tools-panel .hnt-tools-overview > p { margin: 4px 0 8px; color: var(--hnt-muted); }
 #hn-tools-panel .hnt-tools-overview > details { margin-block-start: 8px; }
-.hnt-tools-overview { min-width: 0; overflow-wrap: anywhere; }
-#hnt-thread-chat { min-width: 0; margin-top: 10px; border: 1px solid var(--hnt-border); border-radius: 9px; background: var(--hnt-control); color: var(--hnt-text); }
+.hnt-tools-overview, .hnt-tools-assistant { min-width: 0; overflow-wrap: anywhere; }
+.hnt-tools-assistant { margin-top: 8px; }
+#hnt-thread-summary + #hnt-thread-chat { margin-top: 10px; }
+#hnt-thread-chat { min-width: 0; border: 1px solid var(--hnt-border); border-radius: 9px; background: var(--hnt-control); color: var(--hnt-text); }
 #hnt-thread-chat > summary { padding: 9px 12px; }
 #hnt-thread-chat[open] > summary { border-bottom: 1px solid var(--hnt-border); }
 #hnt-thread-chat .hnt-chat-starters:not([hidden]) { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 12px 0; }
@@ -379,25 +381,9 @@
 #hnt-thread-chat article > div > strong { font-size: .88em; color: var(--hnt-muted); }
 #hnt-thread-chat .hnt-chat-answer { margin-block: 8px; padding-inline-start: 10px; border-inline-start: 2px solid var(--hnt-border); }
 @container hn-tools (min-width: 700px) {
-  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> #hnt-thread-chat):has(.hnt-tools-overview > :not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 8px; }
-  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> #hnt-thread-chat) > .hnt-tools-overview { max-height: 70vh; overflow: auto; }
-  #hn-tools-panel[data-chat-layout="split"] #hnt-thread-chat { margin-top: 0; }
-  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(.hnt-tools-overview > :not([hidden])) > #hnt-thread-chat[open] {
-    align-self: stretch;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  #hn-tools-panel[data-chat-layout="split"] #hnt-thread-chat[open]::details-content {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(.hnt-tools-overview > :not([hidden])) #hnt-thread-chat[open] .hnt-chat-transcript {
-    contain: size;
-    flex: 1 1 0;
-    min-height: min(9rem, 18vh);
-    max-height: none;
-  }
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-workspace:has(> .hnt-tools-assistant):has(.hnt-tools-overview > :not([hidden])) { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 8px; }
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-assistant { margin-top: 0; }
+  #hn-tools-panel[data-chat-layout="split"] .hnt-tools-overview > details:first-child { margin-top: 0; }
 }
 
 #hn-tools-panel .hnt-summary-output { overflow-wrap: anywhere; max-width: 80ch; }
@@ -412,7 +398,6 @@
 #hnt-thread-chat textarea { margin-block: .7em .4em; display: block; box-sizing: border-box; width: 100%; padding: .5em; font: inherit; }
 #hnt-thread-chat .hnt-chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
 #hnt-chat-send-hint { color: var(--hnt-muted); }
-#hnt-thread-chat .hnt-chat-transcript { max-height: 55vh; overflow-y: auto; }
 #hnt-thread-chat .hnt-streaming { white-space: pre-wrap; }
 #hnt-thread-chat article + article { margin-top: 14px; }
 #hn-tools-panel .hnt-shared-links { overflow-wrap: anywhere; }
@@ -421,11 +406,7 @@
 #hn-discussion-tools .hnt-timeline-controls { margin: 6px 0; }
 #hn-discussion-tools .hnt-timeline-controls select { margin-inline-start: .5em; }
 #hn-discussion-tools .hnt-timeline-controls [role="status"] { margin-inline-start: .5em; }
-#hn-discussion-tools .hnt-timeline {
-  max-height: 65vh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
+#hn-discussion-tools .hnt-timeline { overflow-wrap: anywhere; }
 #hn-discussion-tools article {
   padding: 8px 0;
   border-top: 1px solid var(--hnt-border);

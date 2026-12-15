@@ -70,7 +70,6 @@ export function addThreadInsights<T extends ThreadComment>(panel: HTMLDetailsEle
     for (const { id } of comments) document.getElementById(id)?.classList.toggle('hnt-insight-match', marked.has(id));
     matches.replaceChildren(...(filters.size ? shown.map(entry) : []));
     matches.hidden = !filters.size;
-    matches.scrollTop = 0;
   }
   // Long threads are only measured once someone opens the panel.
   if (panel.open) paint();
