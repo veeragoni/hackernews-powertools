@@ -29,7 +29,7 @@
 
   <main>
     <div class="intro">
-      <p>Find active discussions on the classic Hacker News front page, navigate with keyboard shortcuts, or choose your own colors in Theme Studio. In a busy discussion, spot replies from the original poster, find the most active threads and commenters, and see the links people shared. Use optional AI to summarize the discussion or ask follow-up questions and trace answers back to the comments.</p>
+      <p>Find active discussions on the classic Hacker News front page, filter stories, jobs and comments with a click, navigate with keyboard shortcuts, or choose your own colors in Theme Studio. In a busy discussion, spot replies from the original poster, find the most active threads and commenters, and see the links people shared. Use optional AI to summarize the discussion or ask follow-up questions and trace answers back to the comments.</p>
     </div>
 
     <section class="examples" aria-labelledby="features">
@@ -40,6 +40,8 @@
             <h3>Stories</h3>
             <div>
               <a href="#discussion-guide">Discussion guide</a>
+              <a href="#story-insights">Story insights</a>
+              <a href="#jobs-guide">Jobs guide</a>
               <a href="#views">Story inbox</a>
               <a href="#preview">Comment preview</a>
               <a href="#story-explorer">Story explorer</a>
@@ -50,6 +52,8 @@
           <div class="feature-group">
             <h3>Discussions</h3>
             <div>
+              <a href="#discussion-insights">Discussion insights</a>
+              <a href="#comment-guide">Comment guide</a>
               <a href="#tools">Shared links</a>
               <a href="#rankings">Participant and thread rankings</a>
               <a href="#timeline">Comment timeline</a>
@@ -72,12 +76,20 @@
       </div>
       <div class="screens">
         <figure id="discussion-guide">
-          <a href="screenshots/classic-discussion-guide.png"><img src="screenshots/classic-discussion-guide.png" width="1520" height="900" fetchpriority="high" alt="The Discussion guide ranks five threads beside the Classic list. A line connects the thread with 909 comments to story 24."></a>
-          <figcaption>On a wide screen, the <b>Discussion guide</b> ranks threads from the stories loaded in Classic. Choose <b>Most discussed</b> for total comments or <b>New and active</b> for comments per hour on stories posted in the last 24 hours. Select a title to read the discussion or its rank to jump to the story. Open <b>Settings → Threads in the discussion guide</b> to change how many appear.</figcaption>
+          <a href="screenshots/classic-discussion-guide.png?v=1.35.0"><img src="screenshots/classic-discussion-guide.png?v=1.35.0" width="1520" height="900" fetchpriority="high" alt="The Discussion guide ranks five threads beside the Classic list. A line connects the thread with 873 comments to story 1. The header above lists every HN feed and a View row."></a>
+          <figcaption>On a wide screen, the <b>Discussion guide</b> ranks threads from the stories loaded in Classic. Choose <b>Most discussed</b> for total comments or <b>New and active</b> for comments per hour on stories posted in the last 24 hours. Select a title to read the discussion or its rank to jump to the story. Open <b>Settings → Threads in the discussion guide</b> to change how many appear. The header links every list on HN, plus your own when you are logged in.</figcaption>
+        </figure>
+        <figure id="story-insights">
+          <a href="screenshots/story-insights.png"><img src="screenshots/story-insights.png" width="1520" height="900" loading="lazy" alt="The AI topic is selected beside the best stories, so the list shows the eight matching stories. Charts cover topics, time since posting, comments per story and reaction."></a>
+          <figcaption>Scroll the Discussion guide to see the loaded stories by topic, age, comment count and reaction, and which sites or submitters appear more than once. Select a bar to filter the list, and combine bars to narrow it. Topics are matched from words in titles.</figcaption>
+        </figure>
+        <figure id="jobs-guide">
+          <a href="screenshots/jobs-guide.png"><img src="screenshots/jobs-guide.png" width="1520" height="1000" loading="lazy" alt="The Jobs guide beside 30 job posts, with charts of roles, YC batches, time since posting and level."></a>
+          <figcaption>On <b>jobs</b>, see which roles and YC batches are hiring, how old the posts are, and the level and location when a post names them. Select a role, batch or any other bar to filter the list. Details come from job titles and links, so some are not stated.</figcaption>
         </figure>
         <figure id="views">
           <a href="screenshots/story-inbox.png"><img src="screenshots/story-inbox.png" width="1440" height="900" alt="Portable Markdown selected in the story list, with its nested HN replies in the right pane." loading="lazy"></a>
-          <figcaption id="settings">After installation, reload <a href="https://news.ycombinator.com/">Hacker News</a> and choose <b>HN settings → Story layout → Story inbox</b>. Select a story to read its comments beside the list. Drag the divider to set the width. The reading pane keeps HN’s reply and collapse controls.</figcaption>
+          <figcaption id="settings">After installation, reload <a href="https://news.ycombinator.com/">Hacker News</a> and choose <b>inbox</b> from <b>View</b> in the header of any story list. Select a story to read its comments beside the list. Drag the divider to set the width. The reading pane keeps HN’s reply and collapse controls.</figcaption>
         </figure>
         <figure id="preview">
           <a href="screenshots/comment-preview.png"><img src="screenshots/comment-preview.png" width="1440" height="900" loading="lazy" alt="A preview over the story list shows top-level comments on the left and the selected replies on the right."></a>
@@ -85,11 +97,11 @@
         </figure>
         <figure id="story-explorer">
           <a href="screenshots/story-explorer.png"><img src="screenshots/story-explorer.png" width="1400" height="900" loading="lazy" alt="Story explorer with a search field, source filters and the matching stories."></a>
-          <figcaption>Search the current page by title, domain or submitter. Filter by source, story type or minimum comment count, then sort by rank, points or comments. Select a card to open its <a href="screenshots/story-explorer-reader.png">discussion pane</a>.</figcaption>
+          <figcaption>Choose <b>explorer</b> from <b>View</b> in the header. Search the current page by title, domain or submitter. Filter by source, story type or minimum comment count, then sort by rank, points or comments. Select a card to open its <a href="screenshots/story-explorer-reader.png">discussion pane</a>.</figcaption>
         </figure>
         <figure id="graph-explorer">
           <a href="screenshots/story-explorer-graph.png"><img src="screenshots/story-explorer-graph.png" width="1400" height="900" loading="lazy" alt="Story explorer in Graph view, with lines connecting stories to their source domains."></a>
-          <figcaption>Choose <b>Graph</b> in Story explorer. Each line connects a story to its source, submitter or story type, depending on the grouping you choose. Select a group to focus it or a story to read its discussion.</figcaption>
+          <figcaption>Choose <b>graph</b> from <b>View</b> in the header, or <b>Graph</b> in Story explorer. Each line connects a story to its source, submitter or story type, depending on the grouping you choose. Select a group to focus it or a story to read its discussion.</figcaption>
         </figure>
         <section id="keyboard-shortcuts" class="key-guide" aria-label="Keyboard shortcuts">
           <h3>Classic front page</h3>
@@ -114,6 +126,14 @@
           </dl>
           <p>Press <kbd>?</kbd> on HN to see the shortcuts for your current view.</p>
         </section>
+        <figure id="discussion-insights">
+          <a href="screenshots/discussion-insights.png"><img src="screenshots/discussion-insights.png" width="1044" height="900" loading="lazy" alt="Discussion tools for a thread with 288 comments: the comments that drew the most replies, back-and-forths between two people, and charts of what people say, common terms and activity."></a>
+          <figcaption>Open <b>Hacker News tools → Discussion tools</b> to find the comments that drew the most replies, long back-and-forths, unanswered questions and the terms people mention most. Select a bar or term to list the matching comments and mark them in the thread. Charts cover the comments on the current page. What people say is matched from common phrases.</figcaption>
+        </figure>
+        <figure id="comment-guide">
+          <a href="screenshots/comment-guide.png"><img src="screenshots/comment-guide.png" width="1520" height="900" loading="lazy" alt="The Comment guide beside HN’s best comments, filtered to the five comments on one story."></a>
+          <figcaption>On a wide screen, new, best and highlighted comments have a <b>Comment guide</b>, and so do your own comment lists. Filter by story, term, age or length, or by what people say.</figcaption>
+        </figure>
         <figure id="tools">
           <a href="screenshots/shared-links.png"><img src="screenshots/shared-links.png" width="1140" height="580" loading="lazy" alt="The shared links list shows each URL, its comment count and a link back to a mention."></a>
           <figcaption>Open <b>Hacker News tools → Shared links</b> to find URLs from the comments. Follow a source comment to see why someone posted the link. Links and mentions open in a new tab by default.</figcaption>
